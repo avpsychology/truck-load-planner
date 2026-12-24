@@ -1,0 +1,7 @@
+#!/bin/sh
+# Kokpiti varsayılan tarayıcıda açar. Sunucu, kurulum ve internet gerekmez.
+D="$(cd "$(dirname "$0")" && pwd)/index.html"
+case "$(uname -s)" in
+  Darwin) exec open "$D" ;;
+  *) exec xdg-open "$D" ;;
+esac

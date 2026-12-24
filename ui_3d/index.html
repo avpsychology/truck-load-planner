@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yükleme Kokpiti</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="panel" aria-label="Kantar ve özet">
+    <header class="baslik">
+      <div>
+        <h1>Yükleme Kokpiti</h1>
+        <p id="senaryo"></p>
+      </div>
+      <button id="dosyaAc" class="btn" title="manifest.json ve plan.json dosyalarını birlikte seçin ya da pencereye sürükleyin">Dosya aç</button>
+      <input id="dosya" type="file" accept=".json,application/json" multiple hidden>
+    </header>
+    <div id="araclar" class="araclar" role="group" aria-label="Araç seçimi"></div>
+    <div id="karar" class="karar" role="status"></div>
+    <section>
+      <h2>Kantar <span id="kantarAni"></span></h2>
+      <div id="gostergeler"></div>
+    </section>
+    <section class="kartlar" id="kartlar"></section>
+    <section>
+      <h2>Duraklar <span>yükleme sırasıyla</span></h2>
+      <div id="duraklar"></div>
+    </section>
+  </aside>
+
+  <main id="sahne" aria-label="3D yükleme sahnesi">
+    <canvas id="tuval"></canvas>
+    <div id="etiketler" aria-hidden="true">
+      <span class="yer" id="etOn">Ön duvar</span>
+      <span class="yer kapi" id="etArka">Arka kapı</span>
+    </div>
+    <div class="araccubugu">
+      <div class="grup"><span>Koliler</span><div class="parca" id="gGorunum">
+        <button data-v="kati">Katı</button><button data-v="saydam">Saydam</button></div></div>
+      <div class="grup"><span>Katman</span><div class="parca" id="gKatman"></div></div>
+      <div class="grup"><span>Bakış</span><div class="parca" id="gBakis">
+        <button data-v="genel">Genel</button><button data-v="ust">Üst</button><button data-v="yan">Yan</button><button data-v="arka">Arka</button></div></div>
+    </div>
+    <div id="secili" class="bilgi" hidden></div>
+    <div id="ipucu" class="bilgi" hidden></div>
+    <div id="mesaj" role="alert" hidden></div>
+  </main>
+
+  <footer id="adimlar" aria-label="Adım adım yükleme">
+    <div class="oynatici">
+      <button data-a="bas" title="Başa dön (Home)" aria-label="Başa dön"><svg viewBox="0 0 20 20"><path d="M5 4v12M16 4.5v11L7.5 10z"/></svg></button>
+      <button data-a="geri" title="Önceki adım (←)" aria-label="Önceki adım"><svg viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5" class="cizgi"/></svg></button>
+      <button data-a="oynat" id="oynat" title="Oynat / durdur (boşluk)" aria-label="Oynat"><svg viewBox="0 0 20 20"><path id="oynatYol" d="M6 3.8v12.4L16.5 10z"/></svg></button>
+      <button data-a="ileri" title="Sonraki adım (→)" aria-label="Sonraki adım"><svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5" class="cizgi"/></svg></button>
+      <button data-a="son" title="Sona git (End)" aria-label="Sona git"><svg viewBox="0 0 20 20"><path d="M15 4v12M4 4.5v11L12.5 10z"/></svg></button>
+    </div>
+    <div class="zaman">
+      <div class="zamanUst"><strong id="adimNo"></strong><span id="adimBilgi"></span></div>
+      <div class="ray"><i id="rayTum"></i><i id="rayDolu"></i>
+        <input id="kaydir" type="range" min="0" max="1" step="1" value="0" aria-label="Yükleme adımı"></div>
+    </div>
+  </footer>
+</div>
+<div id="birak" hidden><div><strong>Dosyaları bırakın</strong><span>manifest.json ve plan.json</span></div></div>
+<script src="vendor/three.bundle.js"></script>
+<script src="sample/sample.js"></script>
+<script src="hesap.js"></script>
+<script src="sahne.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

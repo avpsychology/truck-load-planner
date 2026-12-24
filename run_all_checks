@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""MM ana doğrulama komutu: ./run_all_checks
+
+Birim + regresyon testleri, 6 dev senaryosu ve CSV → Çözücü → Evaluator → Rapor hattı.
+Çıkış kodu: 0 = hepsi yeşil, 1 = en az bir denetim düştü. scenarios/held_out/ kullanılmaz.
+Çıktılar geçici klasöre yazılır ve silinir; --keep <klasör> verilirse orada kalır.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+KOK = os.path.dirname(os.path.realpath(__file__))
+DEV = os.path.join(KOK, "scenarios", "dev")
+CSV = os.path.join(KOK, "scenarios", "sample_dirty_csv")
+SINIR_MS = 3000
+CSV_BEKLENEN = {"01": (7, 76, 3193.1), "02": (6, 37, 16686.0), "03": (7, 98, 9624.7)}  # kalem, adet, kg (elle toplanan)
+sonuclar = []
+
+
+def kos(*a, **kw):
+    t = time.monotonic()
+    r = subprocess.run([str(x) for x in a], capture_output=True, text=True, cwd=KOK, **kw)
+    r.ms = (time.monotonic() - t) * 1000
+    return r
+
+
+def yaz(grup, ad, tamam, ayrinti="", hata=""):
+    sonuclar.append(tamam)
+    print("%s  %-10s %s%s" % ("GEÇTİ" if tamam else "DÜŞTÜ", grup, ad, " | " + ayrinti if ayrinti else ""), flush=True)
+    if not tamam and hata:
+        print("       " + hata.strip().replace("\n", "\n       ")[-3000:], flush=True)
+
+
+def birim(ad, *komut):
+    r = kos(*komut)
+    m = re.search(r"Ran (\d+) tests? in ([\d.]+)s", r.stderr)
+    atlanan = re.search(r"skipped=(\d+)", r.stderr)
+    tamam = r.returncode == 0 and bool(m) and int(m.group(1)) > 0 and not atlanan
+    return "birim", ad, tamam, "%s test, %.1f sn" % (m.group(1), r.ms / 1000) if m else "test çalışmadı", r.stderr
+
+
+def oku(yol):
+    with open(yol, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def hat(man, ad, t, azami_arac=None):
+    """Tek manifest için çözücü + baseline + iki puanlama + rapor. -> (tamam, ayrıntı, hata, yollar)"""
+    y = {k: os.path.join(t, "%s.%s.json" % (ad, k)) for k in ("plan", "baseline", "score", "baseline_score")}
+    hata = []
+    c = kos("./solver/run", "--input", man, "--output", y["plan"], "--time-limit-ms", SINIR_MS)
+    b = kos("./scenarios/run_baseline", "--input", man, "--output", y["baseline"])
+    for r, n in ((c, "çözücü"), (b, "baseline")):
+        if r.returncode:
+            return False, "", "%s çıkış %d: %s" % (n, r.returncode, r.stderr), y
+    if c.ms > SINIR_MS:
+        hata.append("çözücü %.0f ms sürdü, sınır %d" % (c.ms, SINIR_MS))
+    skor = {}
+    for plan, cikti in (("plan", "score"), ("baseline", "baseline_score")):
+        r = kos("./evaluator/run", "--manifest", man, "--plan", y[plan])
+        with open(y[cikti], "w", encoding="utf-8") as f:
+            f.write(r.stdout)
+        s = skor[plan] = json.loads(r.stdout)
+        if r.returncode or not s["valid"] or s["violation_count"] != 0:
+            hata.append("%s geçersiz: çıkış %d, ihlal %s %s" % (plan, r.returncode, s["violation_count"], s["violations"][:2]))
+    arac = [skor[k]["truck_count"] for k in ("plan", "baseline")]
+    if azami_arac is not None and arac[0] != azami_arac:
+        hata.append("%d araç; kanıtlı en az %d" % (arac[0], azami_arac))
+    if not hata:
+        d = os.path.join(t, "rapor", ad)
+        r = kos("./export_ops/run_report", "--manifest", man, "--plan", y["plan"], "--baseline", y["baseline"],
+                "--score", y["score"], "--out-dir", d)
+        m = oku(man)
+        fark, tutar = arac[1] - arac[0], (arac[1] - arac[0]) * m["freight_cost_per_truck_eur"]
+        if r.returncode:
+            hata.append("rapor çıkış %d: %s" % (r.returncode, r.stderr))
+        else:
+            with open(os.path.join(d, "tasarruf_kanit_raporu.html"), encoding="utf-8") as f:
+                metin = f.read()
+            bek = "%d sefer azaldı: %s € navlun tasarrufu" % (fark, format(tutar, ",").replace(",", ".")) if fark > 0 \
+                else "Araç sayısı aynı (%d)" % arac[0]
+            if bek not in metin or "uyuşmazlık" in metin:
+                hata.append("raporda beklenen sonuç yok: " + bek)
+            with open(os.path.join(d, "forklift_yukleme_foyu.html"), encoding="utf-8") as f:
+                if "YÜKLEME YAPMAYIN" in f.read():
+                    hata.append("föy yüklemeyi engelliyor")
+    return not hata, "araç %d (baseline %d), puan %.2f, %.0f ms" % (*arac, skor["plan"]["total_score"], c.ms), "\n".join(hata), y
+
+
+def dev(ad, t):
+    man = os.path.join(DEV, ad + ".json")
+    tanik = len(oku(os.path.join(KOK, "scenarios", "witness", "dev", ad + ".json"))["trucks"])
+    return ad, man, hat(man, ad, t, tanik)
+
+
+def csv_hatti(dosya, t):
+    ad = "csv_" + dosya[:2]
+    man = os.path.join(t, ad + ".manifest.json")
+    r = kos("./export_ops/run_csv", "--input", os.path.join(CSV, dosya), "--output", man, "--freight-cost-eur", 4200)
+    if r.returncode:
+        return dosya, man, (False, "", "run_csv çıkış %d: %s" % (r.returncode, r.stderr), {})
+    it = oku(man)["items"]
+    toplam = (len(it), sum(i["quantity"] for i in it), round(sum(i["quantity"] * i["weight_kg"] for i in it), 4))
+    if toplam != CSV_BEKLENEN[dosya[:2]]:
+        return dosya, man, (False, "", "CSV toplamı %s, beklenen %s" % (toplam, CSV_BEKLENEN[dosya[:2]]), {})
+    return dosya, man, hat(man, ad, t)
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("--keep", metavar="KLASÖR", help="plan, skor ve raporları bu klasörde bırak")
+    a = a.parse_args()
+    t0 = time.monotonic()
+    ikili = os.path.join(KOK, "solver", "bin", "solver")
+    kaynak = os.path.join(KOK, "solver", "src")
+    if not os.path.exists(ikili) or any(os.path.getmtime(os.path.join(kaynak, f)) > os.path.getmtime(ikili) for f in os.listdir(kaynak)):
+        r = kos("./solver/build")
+        yaz("derleme", "çözücü", r.returncode == 0, "%.1f sn" % (r.ms / 1000), r.stderr)
+    with open(os.path.join(KOK, "CONTRACT.md"), "rb") as f, open(os.path.join(KOK, "audit_box", "01_CONTRACT.md"), "rb") as g:
+        yaz("sözleşme", "CONTRACT.md denetim kutusundaki kopyayla aynı", f.read() == g.read())
+
+    py = [sys.executable, "-B"]
+    with ThreadPoolExecutor(4) as h:
+        for s in h.map(lambda x: birim(*x), [
+                ("evaluator: 6 değişmez", *py, "evaluator/test_engine.py"),
+                ("export_ops: CSV", *py, "export_ops/tests/test_csv.py"),
+                ("export_ops: rapor", *py, "export_ops/tests/test_rapor.py"),
+                ("export_ops: CSV ve denetim regresyonu", *py, "export_ops/tests/test_regresyon.py")]):
+            yaz(*s)
+    yaz(*birim("solver: regresyon", *py, "solver/tests/test_solver.py", "Cozucu"))
+    yaz(*birim("solver: 10-30 bin kolide süre", *py, "solver/tests/test_solver.py", "Sure"))  # ölçüm: tek başına
+
+    with tempfile.TemporaryDirectory(prefix="mm-checks-") as gecici:
+        t = os.path.abspath(a.keep) if a.keep else gecici
+        os.makedirs(t, exist_ok=True)
+        ucluler = []
+        with ThreadPoolExecutor(2) as h:
+            devler = sorted(f[:-5] for f in os.listdir(DEV) if f.endswith(".json"))
+            yaz("dev", "6 senaryo bulundu", len(devler) == 6)
+            for grup, isler in (("dev", h.map(lambda x: dev(x, t), devler)),
+                                ("uçtan uca", h.map(lambda x: csv_hatti(x, t), sorted(os.listdir(CSV))))):
+                for ad, man, (tamam, ayrinti, hata, y) in isler:
+                    yaz(grup, ad, tamam, ayrinti, hata)
+                    if tamam:
+                        ucluler += [man, y["plan"], y["score"]]
+        try:
+            r = kos("node", "ui_3d/test_hesap.js", *ucluler)
+            yaz("kokpit", "ui_3d kantarı", r.returncode == 0, r.stdout.strip(), r.stderr)
+        except FileNotFoundError:
+            print("ATLANDI kokpit     ui_3d kantarı | node kurulu değil", flush=True)
+
+    n = sum(sonuclar)
+    print("\n%s: %d/%d denetim geçti, %.0f sn" % ("YEŞİL" if n == len(sonuclar) else "KIRMIZI", n, len(sonuclar), time.monotonic() - t0))
+    return 0 if n == len(sonuclar) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

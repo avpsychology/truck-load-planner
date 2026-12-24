@@ -1,0 +1,35 @@
+{
+  "scenario_id": "held_01_siteler_mobilya_beyaz_esya",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 2,
+  "volume_utilization_pct": 92.218808,
+  "total_score": 99.999631,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 156,
+      "payload_kg": 8728.0,
+      "kingpin_kg": 4194.63908,
+      "front_kg": 5722.820598,
+      "drive_kg": 6271.818483,
+      "bogie_kg": 11733.36092,
+      "lateral_cg_offset_cm": 6.3e-05,
+      "cargo_only_lateral_cg_offset_cm": 0.000115,
+      "volume_utilization_pct": 95.135654
+    },
+    {
+      "truck_index": 2,
+      "placement_count": 99,
+      "payload_kg": 5712.0,
+      "kingpin_kg": 4194.551724,
+      "front_kg": 5722.801379,
+      "drive_kg": 6271.750345,
+      "bogie_kg": 8717.448276,
+      "lateral_cg_offset_cm": 0.000232,
+      "cargo_only_lateral_cg_offset_cm": 0.000525,
+      "volume_utilization_pct": 89.301961
+    }
+  ],
+  "violations": []
+}

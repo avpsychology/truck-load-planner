@@ -1,0 +1,23 @@
+{
+  "scenario_id": "held_03_istanbul_bursa_izmir_siki_lifo",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 1,
+  "volume_utilization_pct": 88.530466,
+  "total_score": 99.999484,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 123,
+      "payload_kg": 21854.0,
+      "kingpin_kg": 10743.849425,
+      "front_kg": 7163.646874,
+      "drive_kg": 11380.202552,
+      "bogie_kg": 18310.150575,
+      "lateral_cg_offset_cm": 0.000103,
+      "cargo_only_lateral_cg_offset_cm": 0.000137,
+      "volume_utilization_pct": 88.530466
+    }
+  ],
+  "violations": []
+}

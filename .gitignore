@@ -1,0 +1,19 @@
+# local state
+.DS_Store
+.data/
+.claude/
+.env*
+node_modules/
+__pycache__/
+*.pyc
+*.log
+
+# build output (./solver/build and web/build.mjs recreate it)
+/solver/bin/
+/web/dist/
+
+# stale run output: plans, scores and reports of earlier solver versions
+/artifacts/
+/audit_report/
+# frozen audit copies; the README says how to run run_all_checks without them
+/audit_box/

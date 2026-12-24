@@ -1,0 +1,71 @@
+{
+  "scenario_id": "held_05_kimya_gida_uc_arac_iki_durak",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 5,
+  "volume_utilization_pct": 48.784195,
+  "total_score": 60.0,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 40,
+      "payload_kg": 19360.0,
+      "kingpin_kg": 10846.896552,
+      "front_kg": 7186.317241,
+      "drive_kg": 11460.57931,
+      "bogie_kg": 15713.103448,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 58.988929
+    },
+    {
+      "truck_index": 2,
+      "placement_count": 110,
+      "payload_kg": 22704.0,
+      "kingpin_kg": 9797.572414,
+      "front_kg": 6955.465931,
+      "drive_kg": 10642.106483,
+      "bogie_kg": 20106.427586,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 86.823707
+    },
+    {
+      "truck_index": 3,
+      "placement_count": 216,
+      "payload_kg": 22176.0,
+      "kingpin_kg": 10849.158621,
+      "front_kg": 7186.814897,
+      "drive_kg": 11462.343724,
+      "bogie_kg": 18526.841379,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 46.296279
+    },
+    {
+      "truck_index": 4,
+      "placement_count": 210,
+      "payload_kg": 1785.0,
+      "kingpin_kg": 4716.157471,
+      "front_kg": 5837.554644,
+      "drive_kg": 6678.602828,
+      "bogie_kg": 4268.842529,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 18.006536
+    },
+    {
+      "truck_index": 5,
+      "placement_count": 24,
+      "payload_kg": 1440.0,
+      "kingpin_kg": 4204.137931,
+      "front_kg": 5724.910345,
+      "drive_kg": 6279.227586,
+      "bogie_kg": 4435.862069,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 33.805522
+    }
+  ],
+  "violations": []
+}

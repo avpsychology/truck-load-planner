@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D truck load planner with axle loads</title>
+<meta name="description" content="Type or paste a packing list and get a 3D loading plan for any truck, trailer, container or van: axle loads, crush limits and stop order checked, loading sheet included. Runs in the browser, nothing is uploaded.">
+<link rel="canonical" href="https://avpsychology.github.io/truck-load-planner/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Truck Load Planner">
+<meta property="og:url" content="https://avpsychology.github.io/truck-load-planner/">
+<meta property="og:title" content="3D truck load planner with axle loads">
+<meta property="og:description" content="Paste a packing list, get a 3D loading plan with axle loads, crush limits and stop order checked. Free, no sign-up, nothing is uploaded.">
+<meta property="og:image" content="https://avpsychology.github.io/truck-load-planner/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="3D view of a loaded trailer with live axle loads: by eye 3 trucks, optimised 1 truck">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="3D truck load planner with axle loads">
+<meta name="twitter:description" content="Paste a packing list, get a 3D loading plan with axle loads, crush limits and stop order checked. Free, no sign-up, nothing is uploaded.">
+<meta name="twitter:image" content="https://avpsychology.github.io/truck-load-planner/og.jpg">
+<meta name="twitter:image:alt" content="3D view of a loaded trailer with live axle loads: by eye 3 trucks, optimised 1 truck">
+<meta name="theme-color" content="#E9EAE8">
+<!-- connect-src 'self': an uploaded packing list has nowhere to go -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="src/ui/style.css">
+<script src="vendor/three.bundle.js" defer></script>
+<script type="module" src="src/ui/app.js"></script>
+</head>
+<body>
+<header id="bar">
+  <div id="entry"><input id="say" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="read"><div id="read" role="status" hidden></div></div>
+  <select id="load"></select>
+  <button id="fleet" class="drop" aria-expanded="false" aria-controls="garage"></button>
+  <div class="acts"><button id="rows" class="txt" aria-expanded="false" aria-controls="list" data-t="list"></button><button id="csv" class="txt" aria-expanded="false" aria-controls="pop" data-t="csv"></button><button id="sheet" class="txt" data-t="sheet" disabled></button><button id="lang" class="txt"></button></div>
+</header>
+<main id="stage">
+  <div id="view">
+    <canvas id="gl"></canvas>
+    <div id="tags"></div>
+    <div id="head"><p id="what" data-t="what" hidden></p><h1 id="result" role="status"></h1><button id="verdict" aria-expanded="false" aria-controls="drawer" hidden></button><button id="hint" hidden></button><div id="trucks" class="seg" role="group" hidden></div><p id="ways" hidden><span data-t="ways"></span><button id="tryEye" data-t="tryEye"></button><button id="tryMax"></button></p></div>
+    <div id="lens"><div id="modes" class="seg" role="group"><button data-m="load"></button><button data-m="crush"></button><button data-m="eye"></button></div><div id="legend"></div></div>
+    <div id="tip" hidden></div>
+    <div id="note" role="alert" hidden></div>
+  </div>
+  <div id="player">
+    <button id="play" class="ico"></button><button id="prev" class="ico step"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button><button id="next" class="ico step"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    <div class="track"><input id="step" type="range" min="0" max="1" value="0"><div id="ticks" aria-hidden="true"></div></div>
+    <output id="count"></output><select id="views"></select><div id="now"></div>
+  </div>
+</main>
+<aside id="drawer" hidden></aside>
+<aside id="list" hidden></aside>
+<div id="garage" hidden></div>
+<div id="pop" hidden><button id="pick" class="txt solid" data-t="pick"></button><button id="sample" class="txt" data-t="sample"></button><p data-t="csvHelp"></p><p data-t="csvHelp2"></p><p data-t="dropSub"></p></div><input id="file" type="file" accept=".csv,.txt,.tsv,text/csv" hidden>
+<div id="drop" hidden><strong data-t="drop"></strong></div>
+</body>
+</html>

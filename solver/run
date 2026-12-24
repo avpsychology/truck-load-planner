@@ -1,0 +1,5 @@
+#!/bin/bash
+# Derlenmis cozucuyu calistirir. Derleme sure butcesini bozmasin diye yalniz ikili yoksa yapilir.
+D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -x "$D/bin/solver" ] || "$D/build" || exit 4
+exec "$D/bin/solver" "$@"

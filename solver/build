@@ -1,0 +1,9 @@
+#!/bin/bash
+# src/ degistiginde elle calistirilir.
+set -e
+D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+mkdir -p "$D/bin"
+T="$D/bin/solver.$$"
+trap 'rm -f "$T"' EXIT
+"${CXX:-c++}" -std=c++17 -O3 -ffp-contract=off -pthread "$D/src/main.cpp" -o "$T" >&2
+mv "$T" "$D/bin/solver"

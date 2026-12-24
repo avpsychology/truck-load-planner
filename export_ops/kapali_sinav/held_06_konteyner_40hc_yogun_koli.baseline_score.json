@@ -1,0 +1,35 @@
+{
+  "scenario_id": "held_06_konteyner_40hc_yogun_koli",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 2,
+  "volume_utilization_pct": 45.179707,
+  "total_score": 50.0,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 212,
+      "payload_kg": 6084.0,
+      "kingpin_kg": 6114.308235,
+      "front_kg": 6145.147812,
+      "drive_kg": 7769.160424,
+      "bogie_kg": 9169.691765,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 57.861
+    },
+    {
+      "truck_index": 2,
+      "placement_count": 358,
+      "payload_kg": 5187.0,
+      "kingpin_kg": 5078.331176,
+      "front_kg": 5917.232859,
+      "drive_kg": 6961.098318,
+      "bogie_kg": 9308.668824,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 32.498415
+    }
+  ],
+  "violations": []
+}

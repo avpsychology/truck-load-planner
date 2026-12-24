@@ -1,0 +1,23 @@
+{
+  "scenario_id": "mixed_eu_export",
+  "freight_cost_per_truck_eur": 4200,
+  "vehicle": {
+    "name": "13.60 m curtainsider", "length_cm": 1360, "width_cm": 245, "height_cm": 270,
+    "payload_max_kg": 24000, "tare_kg": 7200, "tare_cg_x_cm": 680, "kingpin_x_cm": 160, "rear_bogie_x_cm": 1030,
+    "tractor_front_empty_kg": 4800, "tractor_drive_empty_kg": 3000, "kingpin_to_front_ratio": 0.22,
+    "limits_kg": { "front_min": 5200, "front_max": 7500, "drive_max": 11500, "bogie_max": 24000 },
+    "max_lateral_cg_offset_cm": 12
+  },
+  "stops": [1, 2],
+  "items": [
+    { "sku": "CER-TIL", "name": "Seramik Karo Paleti", "length_cm": 120, "width_cm": 80, "height_cm": 75, "weight_kg": 1050, "quantity": 10, "stop": 2, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 1150, "incompatible_group": null },
+    { "sku": "SAN-WSH", "name": "Lavabo Kolisi", "length_cm": 80, "width_cm": 60, "height_cm": 60, "weight_kg": 22.4, "quantity": 24, "stop": 1, "rotatable_xy": true, "fragile": true, "max_stack_load_kg": 0, "incompatible_group": null },
+    { "sku": "FOD-OIL", "name": "Zeytinyağı Paleti", "length_cm": 120, "width_cm": 80, "height_cm": 120, "weight_kg": 820, "quantity": 10, "stop": 2, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 900, "incompatible_group": "food" },
+    { "sku": "FOD-FIG", "name": "Kuru İncir Kolisi", "length_cm": 60, "width_cm": 40, "height_cm": 40, "weight_kg": 12, "quantity": 80, "stop": 1, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 60, "incompatible_group": "food" },
+    { "sku": "CHM-PNT", "name": "Boya Bidonu Paleti", "length_cm": 120, "width_cm": 80, "height_cm": 95, "weight_kg": 680, "quantity": 8, "stop": 2, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 700, "incompatible_group": "chemical" },
+    { "sku": "CHM-IBC", "name": "IBC Tank Temizlik Kimyasalı", "length_cm": 120, "width_cm": 100, "height_cm": 116, "weight_kg": 1080, "quantity": 4, "stop": 1, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 1100, "incompatible_group": "chemical" },
+    { "sku": "APP-WM9", "name": "Çamaşır Makinesi 9 kg", "length_cm": 60, "width_cm": 65, "height_cm": 87, "weight_kg": 70.4, "quantity": 56, "stop": 1, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 150, "incompatible_group": null },
+    { "sku": "TXT-BAL", "name": "Tekstil Balyası", "length_cm": 120, "width_cm": 80, "height_cm": 125, "weight_kg": 260, "quantity": 22, "stop": 2, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 300, "incompatible_group": null },
+    { "sku": "FRN-WRD", "name": "Demonte Gardırop Kolisi", "length_cm": 180, "width_cm": 95, "height_cm": 40, "weight_kg": 48, "quantity": 30, "stop": 1, "rotatable_xy": true, "fragile": false, "max_stack_load_kg": 300, "incompatible_group": null }
+  ]
+}

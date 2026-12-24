@@ -1,0 +1,1 @@
+{ "name": "mm-web", "private": true, "type": "module", "scripts": { "build": "node build.mjs", "test": "node test/run.mjs && node test/gear.mjs && node test/input.mjs", "test:profiles": "node test/profiles.mjs", "test:mutation": "node test/mutation.mjs", "test:browser": "node build.mjs && node test/browser.mjs" } }

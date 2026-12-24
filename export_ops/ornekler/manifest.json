@@ -1,0 +1,59 @@
+{
+ "scenario_id": "ornek_sentetik",
+ "freight_cost_per_truck_eur": 4200,
+ "vehicle": {
+  "name": "Standart 13,60 m TIR",
+  "length_cm": 1360,
+  "width_cm": 245,
+  "height_cm": 270,
+  "payload_max_kg": 24000,
+  "tare_kg": 7200,
+  "tare_cg_x_cm": 680,
+  "kingpin_x_cm": 160,
+  "rear_bogie_x_cm": 1030,
+  "tractor_front_empty_kg": 4800,
+  "tractor_drive_empty_kg": 3000,
+  "kingpin_to_front_ratio": 0.22,
+  "limits_kg": {
+   "front_min": 5200,
+   "front_max": 7500,
+   "drive_max": 11500,
+   "bogie_max": 24000
+  },
+  "max_lateral_cg_offset_cm": 12
+ },
+ "stops": [
+  1,
+  2
+ ],
+ "items": [
+  {
+   "sku": "PLT-A",
+   "name": "Seramik karo paleti",
+   "length_cm": 120,
+   "width_cm": 80,
+   "height_cm": 100,
+   "weight_kg": 650.5,
+   "quantity": 18,
+   "stop": 2,
+   "rotatable_xy": true,
+   "fragile": false,
+   "max_stack_load_kg": 900,
+   "incompatible_group": null
+  },
+  {
+   "sku": "PLT-B",
+   "name": "Cam şişe paleti",
+   "length_cm": 120,
+   "width_cm": 80,
+   "height_cm": 90,
+   "weight_kg": 210,
+   "quantity": 18,
+   "stop": 1,
+   "rotatable_xy": true,
+   "fragile": true,
+   "max_stack_load_kg": 0,
+   "incompatible_group": null
+  }
+ ]
+}

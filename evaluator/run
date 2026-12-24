@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""./evaluator/run --manifest <manifest.json> --plan <plan.json>
+
+Cikis kodu: 0 = ihlal yok, 1 = en az bir ihlal, 2 = girdi/arguman gecersiz.
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import engine  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description="6 sert fizik degismezi dogrulayicisi")
+    ap.add_argument("--manifest", required=True)
+    ap.add_argument("--plan", required=True)
+    args = ap.parse_args()
+    try:
+        result = engine.evaluate(engine.load_json(args.manifest), engine.load_json(args.plan))
+        code = 0 if result["valid"] else 1
+    except Exception as exc:  # beklenmeyen hata da asla "1 = ihlal" gibi gorunmemeli
+        kind = "girdi hatasi" if isinstance(exc, engine.InputError) else "ic hata"
+        message = "%s: %s" % (kind, exc)
+        print(message, file=sys.stderr)
+        result = {"valid": False, "error": message, "violation_count": None,
+                  "violations": [], "truck_count": None, "total_score": 0.0, "trucks": []}
+        code = 2
+    json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+    print()
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

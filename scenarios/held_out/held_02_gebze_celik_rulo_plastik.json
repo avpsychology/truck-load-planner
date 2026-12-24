@@ -1,0 +1,114 @@
+{
+  "scenario_id": "held_02_gebze_celik_rulo_plastik",
+  "freight_cost_per_truck_eur": 4200,
+  "vehicle": {
+    "name": "13,60 m Tenteli TIR",
+    "length_cm": 1360,
+    "width_cm": 245,
+    "height_cm": 270,
+    "payload_max_kg": 24000,
+    "tare_kg": 7200,
+    "tare_cg_x_cm": 680,
+    "kingpin_x_cm": 160,
+    "rear_bogie_x_cm": 1030,
+    "tractor_front_empty_kg": 4800,
+    "tractor_drive_empty_kg": 3000,
+    "kingpin_to_front_ratio": 0.22,
+    "limits_kg": {
+      "front_min": 5200,
+      "front_max": 7500,
+      "drive_max": 11500,
+      "bogie_max": 24000
+    },
+    "max_lateral_cg_offset_cm": 8
+  },
+  "stops": [
+    1
+  ],
+  "items": [
+    {
+      "sku": "DSL-76",
+      "name": "Dişli Kasası",
+      "length_cm": 80,
+      "width_cm": 60,
+      "height_cm": 50,
+      "weight_kg": 760,
+      "quantity": 8,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 1600,
+      "incompatible_group": null
+    },
+    {
+      "sku": "TMP-20",
+      "name": "Plastik Tampon Kolisi",
+      "length_cm": 200,
+      "width_cm": 120,
+      "height_cm": 75,
+      "weight_kg": 32,
+      "quantity": 15,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 70,
+      "incompatible_group": null
+    },
+    {
+      "sku": "AKS-14",
+      "name": "Aks Mili Demeti",
+      "length_cm": 240,
+      "width_cm": 60,
+      "height_cm": 35,
+      "weight_kg": 1400,
+      "quantity": 5,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 3000,
+      "incompatible_group": null
+    },
+    {
+      "sku": "MTR-98",
+      "name": "Motor Bloğu Paleti",
+      "length_cm": 115,
+      "width_cm": 75,
+      "height_cm": 90,
+      "weight_kg": 980,
+      "quantity": 15,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 1000,
+      "incompatible_group": null
+    },
+    {
+      "sku": "PET-85",
+      "name": "PET Şişe Balyası",
+      "length_cm": 115,
+      "width_cm": 80,
+      "height_cm": 85,
+      "weight_kg": 22,
+      "quantity": 48,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 50,
+      "incompatible_group": null
+    },
+    {
+      "sku": "RUL-34",
+      "name": "Çelik Rulo (Paletli)",
+      "length_cm": 130,
+      "width_cm": 130,
+      "height_cm": 95,
+      "weight_kg": 3400,
+      "quantity": 5,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 60,
+      "incompatible_group": null
+    }
+  ]
+}

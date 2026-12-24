@@ -1,0 +1,100 @@
+{
+  "scenario_id": "dev_02_gebze_agir_metal_hafif_ambalaj",
+  "freight_cost_per_truck_eur": 4200,
+  "vehicle": {
+    "name": "13,60 m Tenteli TIR",
+    "length_cm": 1360,
+    "width_cm": 245,
+    "height_cm": 270,
+    "payload_max_kg": 24000,
+    "tare_kg": 7200,
+    "tare_cg_x_cm": 680,
+    "kingpin_x_cm": 160,
+    "rear_bogie_x_cm": 1030,
+    "tractor_front_empty_kg": 4800,
+    "tractor_drive_empty_kg": 3000,
+    "kingpin_to_front_ratio": 0.22,
+    "limits_kg": {
+      "front_min": 5200,
+      "front_max": 7500,
+      "drive_max": 11500,
+      "bogie_max": 24000
+    },
+    "max_lateral_cg_offset_cm": 12
+  },
+  "stops": [
+    1
+  ],
+  "items": [
+    {
+      "sku": "KLP-18",
+      "name": "Pres Kalıbı",
+      "length_cm": 120,
+      "width_cm": 100,
+      "height_cm": 60,
+      "weight_kg": 1850,
+      "quantity": 4,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 2000,
+      "incompatible_group": null
+    },
+    {
+      "sku": "DSK-11",
+      "name": "Fren Diski Paleti",
+      "length_cm": 120,
+      "width_cm": 80,
+      "height_cm": 70,
+      "weight_kg": 1150,
+      "quantity": 6,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 1200,
+      "incompatible_group": null
+    },
+    {
+      "sku": "STR-90",
+      "name": "Strafor Köpük Paleti",
+      "length_cm": 120,
+      "width_cm": 80,
+      "height_cm": 90,
+      "weight_kg": 28,
+      "quantity": 65,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 60,
+      "incompatible_group": null
+    },
+    {
+      "sku": "JNR-29",
+      "name": "Jeneratör Gövdesi",
+      "length_cm": 150,
+      "width_cm": 120,
+      "height_cm": 140,
+      "weight_kg": 2900,
+      "quantity": 2,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 300,
+      "incompatible_group": null
+    },
+    {
+      "sku": "AMB-KT",
+      "name": "Karton Ambalaj Balyası",
+      "length_cm": 120,
+      "width_cm": 100,
+      "height_cm": 100,
+      "weight_kg": 34.5,
+      "quantity": 8,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 70,
+      "incompatible_group": null
+    }
+  ]
+}

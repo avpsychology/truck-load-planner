@@ -1,0 +1,128 @@
+{
+  "scenario_id": "dev_05_kimya_gida_coklu_arac",
+  "freight_cost_per_truck_eur": 4200,
+  "vehicle": {
+    "name": "13,60 m Tenteli TIR",
+    "length_cm": 1360,
+    "width_cm": 245,
+    "height_cm": 270,
+    "payload_max_kg": 24000,
+    "tare_kg": 7200,
+    "tare_cg_x_cm": 680,
+    "kingpin_x_cm": 160,
+    "rear_bogie_x_cm": 1030,
+    "tractor_front_empty_kg": 4800,
+    "tractor_drive_empty_kg": 3000,
+    "kingpin_to_front_ratio": 0.22,
+    "limits_kg": {
+      "front_min": 5200,
+      "front_max": 7500,
+      "drive_max": 11500,
+      "bogie_max": 24000
+    },
+    "max_lateral_cg_offset_cm": 12
+  },
+  "stops": [
+    1
+  ],
+  "items": [
+    {
+      "sku": "KIM-BDN",
+      "name": "Boya Bidonu Paleti",
+      "length_cm": 120,
+      "width_cm": 80,
+      "height_cm": 95,
+      "weight_kg": 680,
+      "quantity": 6,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 700,
+      "incompatible_group": "kimya"
+    },
+    {
+      "sku": "GID-SLC",
+      "name": "Salça Teneke Paleti",
+      "length_cm": 120,
+      "width_cm": 100,
+      "height_cm": 100,
+      "weight_kg": 980,
+      "quantity": 8,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 1000,
+      "incompatible_group": "gida"
+    },
+    {
+      "sku": "KIM-IBC",
+      "name": "IBC Tank Solvent",
+      "length_cm": 120,
+      "width_cm": 100,
+      "height_cm": 116,
+      "weight_kg": 1080,
+      "quantity": 12,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 1100,
+      "incompatible_group": "kimya"
+    },
+    {
+      "sku": "GID-MKR",
+      "name": "Makarna Paleti",
+      "length_cm": 120,
+      "width_cm": 80,
+      "height_cm": 125,
+      "weight_kg": 420,
+      "quantity": 30,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 450,
+      "incompatible_group": "gida"
+    },
+    {
+      "sku": "GID-BSK",
+      "name": "Bisküvi Kolisi",
+      "length_cm": 60,
+      "width_cm": 40,
+      "height_cm": 40,
+      "weight_kg": 7.2,
+      "quantity": 144,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 40,
+      "incompatible_group": "gida"
+    },
+    {
+      "sku": "NTR-KSA",
+      "name": "Plastik Kasa",
+      "length_cm": 60,
+      "width_cm": 40,
+      "height_cm": 32,
+      "weight_kg": 5,
+      "quantity": 144,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 40,
+      "incompatible_group": null
+    },
+    {
+      "sku": "NTR-AMB",
+      "name": "Oluklu Mukavva Paleti",
+      "length_cm": 120,
+      "width_cm": 80,
+      "height_cm": 130,
+      "weight_kg": 65,
+      "quantity": 48,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 70,
+      "incompatible_group": null
+    }
+  ]
+}

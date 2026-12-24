@@ -1,0 +1,23 @@
+{
+  "scenario_id": "held_04_seramik_cam_kumulatif_ezilme",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 1,
+  "volume_utilization_pct": 74.36833,
+  "total_score": 99.99919,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 224,
+      "payload_kg": 23680.0,
+      "kingpin_kg": 9368.413793,
+      "front_kg": 6861.051034,
+      "drive_kg": 10307.362759,
+      "bogie_kg": 21511.586207,
+      "lateral_cg_offset_cm": 0.00013,
+      "cargo_only_lateral_cg_offset_cm": 0.000169,
+      "volume_utilization_pct": 74.36833
+    }
+  ],
+  "violations": []
+}

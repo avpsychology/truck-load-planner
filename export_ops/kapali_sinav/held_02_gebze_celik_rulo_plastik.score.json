@@ -1,0 +1,35 @@
+{
+  "scenario_id": "held_02_gebze_celik_rulo_plastik",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 2,
+  "volume_utilization_pct": 49.268179,
+  "total_score": 99.99985,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 66,
+      "payload_kg": 23996.0,
+      "kingpin_kg": 9488.732184,
+      "front_kg": 6887.52108,
+      "drive_kg": 10401.211103,
+      "bogie_kg": 21707.267816,
+      "lateral_cg_offset_cm": 9.6e-05,
+      "cargo_only_lateral_cg_offset_cm": 0.000125,
+      "volume_utilization_pct": 69.409153
+    },
+    {
+      "truck_index": 2,
+      "placement_count": 30,
+      "payload_kg": 22320.0,
+      "kingpin_kg": 8851.172414,
+      "front_kg": 6747.257931,
+      "drive_kg": 9903.914483,
+      "bogie_kg": 20668.827586,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 29.127206
+    }
+  ],
+  "violations": []
+}

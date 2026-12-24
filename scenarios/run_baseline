@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Basit acgozlu referans cozucu: tek SKU'luk, ortalanmis siralar halinde onden arkaya ilk-uyan yukleme.
+
+Kasitli olarak saf: SKU karistirmaz, sira ustu boslugu doldurmaz, geri donup iyilestirmez. Kantari ancak
+en sonda kontrol eder; tutmazsa yuku geriye kaydirir, o da olmazsa son sirayi yeni araca atar."""
+import argparse, json, time
+
+
+def make_rows(it, v):
+    """Bir SKU'yu es yukseklikte sutunlardan olusan siralara boler."""
+    L, W, H = v["length_cm"], v["width_cm"], v["height_cm"]
+    l, w, h, kg = it["length_cm"], it["width_cm"], it["height_cm"], it["weight_kg"]
+    opts = [(l, w)] + ([(w, l)] if it["rotatable_xy"] else [])
+    opts = [(dx, dy) for dx, dy in opts if dx <= L and dy <= W]
+    if not opts or h > H or kg > v["payload_max_kg"]:
+        return [], it["quantity"]
+    dx, dy = max(opts, key=lambda o: int(W // o[1]) / o[0])  # boy basina en cok sutun
+    high = 1 if it["fragile"] else min(int(H // h), 1 + int(it["max_stack_load_kg"] / kg + 1e-9))
+    high = min(high, int(v["payload_max_kg"] // kg))
+    rows, left = [], it["quantity"]
+    while left:
+        k = min(high, left)
+        cols = min(int(W // dy), left // k, int(v["payload_max_kg"] // (kg * k)))
+        rows.append(dict(it=it, dx=dx, dy=dy, cols=cols, high=k, kg=cols * k * kg))
+        left -= cols * k
+    return rows, 0
+
+
+def scale_ok(rows, shift, v):
+    """Siralar ortali oldugu icin yanal sapma sifirdir; yalniz dingiller bakilir."""
+    kp, rb, lim = v["kingpin_x_cm"], v["rear_bogie_x_cm"], v["limits_kg"]
+    mom, tot, x = v["tare_kg"] * (v["tare_cg_x_cm"] - kp), v["tare_kg"], shift
+    for r in rows:
+        mom += r["kg"] * (x + r["dx"] / 2 - kp); tot += r["kg"]; x += r["dx"]
+    bogie = mom / (rb - kp)
+    king, q = tot - bogie, v["kingpin_to_front_ratio"]
+    front, drive = v["tractor_front_empty_kg"] + q * king, v["tractor_drive_empty_kg"] + (1 - q) * king
+    return lim["front_min"] <= front <= lim["front_max"] and drive <= lim["drive_max"] and bogie <= lim["bogie_max"]
+
+
+def pack(m, repair=True, use_stops=True):
+    """[(sira listesi, on bosluk)], yerlesemeyen adetler. repair/use_stops yalniz tuzak olcumunde kapatilir."""
+    v = m["vehicle"]
+    order = sorted(m["items"], key=lambda i: (-i["stop"] if use_stops else 0, -i["length_cm"] * i["width_cm"] * i["height_cm"]))
+    todo, unplaced, done = [], {}, []
+    for it in order:
+        rows, miss = make_rows(it, v)
+        todo += rows
+        if miss: unplaced[it["sku"]] = miss
+    while todo:
+        trucks = []
+        for r in todo:  # ilk uyan arac; gelis sirasi (buyuk durak once) LIFO'yu korur
+            g = r["it"]["incompatible_group"]
+            for t in trucks:
+                if (t["len"] + r["dx"] <= v["length_cm"] and t["kg"] + r["kg"] <= v["payload_max_kg"]
+                        and (g is None or t["g"] in (None, g))):
+                    break
+            else:
+                t = dict(rows=[], len=0, kg=0, g=None); trucks.append(t)
+            t["rows"].append(r); t["len"] += r["dx"]; t["kg"] += r["kg"]; t["g"] = t["g"] or g
+        todo = []
+        for t in trucks:
+            rows, shift = t["rows"], 0
+            while repair and rows:
+                free = v["length_cm"] - sum(r["dx"] for r in rows)
+                shift = next((s for s in range(0, int(free) + 1, 10) if scale_ok(rows, s, v)), None)
+                if shift is not None: break
+                todo.insert(0, rows.pop())
+            if rows: done.append((rows, shift))
+            else:  # tek sira bile kantari tutturamiyor
+                r = todo.pop(0); s = r["it"]["sku"]
+                unplaced[s] = unplaced.get(s, 0) + r["cols"] * r["high"]
+        todo.sort(key=lambda r: -r["it"]["stop"] if use_stops else 0)
+    return done, unplaced
+
+
+def to_plan(m, packed, ms=0):
+    done, unplaced = packed
+    W, n, trucks = m["vehicle"]["width_cm"], {}, []
+    def next_id(s):
+        n[s] = n.get(s, 0) + 1
+        return f"{s}#{n[s]}"
+    for ti, (rows, x) in enumerate(done, 1):
+        pl = []
+        for r in rows:
+            it, y0 = r["it"], (W - r["cols"] * r["dy"]) / 2
+            for k in range(r["high"]):
+                for c in range(r["cols"]):
+                    pl.append(dict(instance_id=next_id(it["sku"]), sku=it["sku"], stop=it["stop"], load_step=len(pl) + 1,
+                                   x=x, y=y0 + c * r["dy"], z=k * it["height_cm"], dx=r["dx"], dy=r["dy"],
+                                   dz=it["height_cm"], weight_kg=it["weight_kg"]))
+            x += r["dx"]
+        trucks.append(dict(truck_index=ti, placements=pl))
+    return dict(scenario_id=m["scenario_id"], solver_name="naive_greedy_baseline", runtime_ms=ms, trucks=trucks,
+                unplaced=[next_id(s) for s, q in unplaced.items() for _ in range(q)])
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--input", required=True); ap.add_argument("--output", required=True)
+    a = ap.parse_args()
+    t0 = time.perf_counter()
+    with open(a.input, encoding="utf-8") as f: m = json.load(f)
+    packed = pack(m)
+    plan = to_plan(m, packed, round((time.perf_counter() - t0) * 1000))
+    with open(a.output, "w", encoding="utf-8") as f: json.dump(plan, f, ensure_ascii=False, indent=2)

@@ -1,0 +1,23 @@
+{
+  "scenario_id": "ornek_sentetik",
+  "valid": true,
+  "violation_count": 0,
+  "truck_count": 1,
+  "volume_utilization_pct": 36.494598,
+  "total_score": 100.0,
+  "trucks": [
+    {
+      "truck_index": 1,
+      "placement_count": 36,
+      "payload_kg": 15489.0,
+      "kingpin_kg": 8949.724138,
+      "front_kg": 6768.93931,
+      "drive_kg": 9980.784828,
+      "bogie_kg": 13739.275862,
+      "lateral_cg_offset_cm": 0.0,
+      "cargo_only_lateral_cg_offset_cm": 0.0,
+      "volume_utilization_pct": 36.494598
+    }
+  ],
+  "violations": []
+}

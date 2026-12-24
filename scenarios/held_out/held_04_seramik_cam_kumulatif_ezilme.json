@@ -1,0 +1,142 @@
+{
+  "scenario_id": "held_04_seramik_cam_kumulatif_ezilme",
+  "freight_cost_per_truck_eur": 4200,
+  "vehicle": {
+    "name": "13,60 m Tenteli TIR",
+    "length_cm": 1360,
+    "width_cm": 245,
+    "height_cm": 270,
+    "payload_max_kg": 24000,
+    "tare_kg": 7200,
+    "tare_cg_x_cm": 680,
+    "kingpin_x_cm": 160,
+    "rear_bogie_x_cm": 1030,
+    "tractor_front_empty_kg": 4800,
+    "tractor_drive_empty_kg": 3000,
+    "kingpin_to_front_ratio": 0.22,
+    "limits_kg": {
+      "front_min": 5200,
+      "front_max": 7500,
+      "drive_max": 11500,
+      "bogie_max": 24000
+    },
+    "max_lateral_cg_offset_cm": 8
+  },
+  "stops": [
+    1
+  ],
+  "items": [
+    {
+      "sku": "KLZ-68",
+      "name": "Asma Klozet Kolisi",
+      "length_cm": 68,
+      "width_cm": 39,
+      "height_cm": 86,
+      "weight_kg": 34,
+      "quantity": 72,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 69,
+      "incompatible_group": null
+    },
+    {
+      "sku": "LVB-59",
+      "name": "Çanak Lavabo Kolisi",
+      "length_cm": 59,
+      "width_cm": 78,
+      "height_cm": 45,
+      "weight_kg": 28,
+      "quantity": 12,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": true,
+      "max_stack_load_kg": 0,
+      "incompatible_group": null
+    },
+    {
+      "sku": "SRA-62",
+      "name": "Granit Seramik Paleti",
+      "length_cm": 118,
+      "width_cm": 78,
+      "height_cm": 62,
+      "weight_kg": 820,
+      "quantity": 6,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 1700,
+      "incompatible_group": null
+    },
+    {
+      "sku": "DUS-88",
+      "name": "Akrilik Duş Teknesi",
+      "length_cm": 88,
+      "width_cm": 88,
+      "height_cm": 13,
+      "weight_kg": 29,
+      "quantity": 68,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 480,
+      "incompatible_group": null
+    },
+    {
+      "sku": "BTR-44",
+      "name": "Batarya Kolisi",
+      "length_cm": 44,
+      "width_cm": 62,
+      "height_cm": 29,
+      "weight_kg": 19,
+      "quantity": 36,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 155,
+      "incompatible_group": null
+    },
+    {
+      "sku": "TYN-124",
+      "name": "Taş Yünü Balyası",
+      "length_cm": 124,
+      "width_cm": 80,
+      "height_cm": 134,
+      "weight_kg": 40,
+      "quantity": 12,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 42,
+      "incompatible_group": null
+    },
+    {
+      "sku": "CAM-23",
+      "name": "Lamine Cam Sandığı",
+      "length_cm": 230,
+      "width_cm": 55,
+      "height_cm": 165,
+      "weight_kg": 620,
+      "quantity": 6,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": true,
+      "max_stack_load_kg": 0,
+      "incompatible_group": null
+    },
+    {
+      "sku": "SRB-58",
+      "name": "Duvar Karosu Paleti",
+      "length_cm": 118,
+      "width_cm": 78,
+      "height_cm": 58,
+      "weight_kg": 760,
+      "quantity": 12,
+      "stop": 1,
+      "rotatable_xy": true,
+      "fragile": false,
+      "max_stack_load_kg": 820,
+      "incompatible_group": null
+    }
+  ]
+}
