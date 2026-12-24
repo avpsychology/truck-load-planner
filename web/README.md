@@ -10,7 +10,7 @@ node web/test/gear.mjs        # axle statics, vehicle limits; hand-worked number
 node web/test/input.mjs       # typed lines, pasted blocks, rows, share link
 node web/test/profiles.mjs    # every load in every vehicle, judged by the Python evaluator
 node web/test/mutation.mjs    # removes each new protection in a throw-away copy; a test must fail
-node web/test/browser.mjs     # the page itself in headless Chrome; build first
+node web/test/browser.mjs     # the page itself in headless Chrome; build first. One part: flows "opening|phone"
 ```
 
 | Path | Role |
@@ -22,12 +22,14 @@ node web/test/browser.mjs     # the page itself in headless Chrome; build first
 | `src/engine/gear.js` | Running gear: 5-axle semi-trailer, 2-axle rigid truck, or unknown; fit of each row in the chosen vehicle |
 | `src/input/` | Reader for typed and pasted loads, the editable rows, the share link |
 | `src/engine/worker.js`, `src/ui/engine-pool.js` | Four Web Workers and their conductor |
-| `src/ui/` | Stage (three.js), controls, load list, vehicle register, details drawer, texts, loading sheet |
+| `src/ui/` | Opening, stage (three.js), controls, load list, vehicle register, details drawer, texts, loading sheet |
 | `src/ui/vehicles.js` | Vehicle profiles offered on the page, and the search budget for each |
 | `public/` | Icons and the picture for link previews |
 | `presets.mjs` | Inputs of the three scenarios; plans are always computed live |
 
-**First visit.** The opening plan doubles as the introduction: one line above the result says what the tool does, one below says how to replace the sample with an own load, and two links run the comparison and an example. The first click, key, paste or drop removes it for good (`mm.seen` in this browser). There is no tour and no dialog.
+**First visit.** An opening (`src/ui/intro.js`) says what the tool does, shows the three steps and offers the ways in: an own line, a pasted table, a CSV, the "how many boxes fit" example, or skip. The film beside it is not a recording: it drives the real 3D stage with the first sample. It pauses, replays from any step and stays still under `prefers-reduced-motion`. Leaving it sets `mm.intro` in this browser; "How it works" (`?` on a phone) brings it back and returns the visitor's own load afterwards. A shared link opens on its plan, without the opening.
+
+**Phone.** Up to 900 px the bar's children become cells of the page grid: load and input line on top, list, vehicle, CSV, link and sheet within reach of the thumb. One finger turns the truck and two zoom, inside the 3D view only; a phone on its side is too low for one screen, so there the page scrolls, also with a vertical swipe over the 3D view.
 
 **Share card.** The address and texts are in the head of `index.html`; `public/` holds the 1200x630 picture and the icons. Change the address there when hosting elsewhere.
 

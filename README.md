@@ -2,7 +2,7 @@
 
 **[Open the live tool](https://avpsychology.github.io/truck-load-planner/)**: type or paste a load, get a 3D plan with axle loads and a loading sheet. No account, no upload.
 
-[![First screen of the live tool: a sample load, by eye 2 trucks, optimised 1 truck, with live axle loads](docs/screenshot.jpg)](https://avpsychology.github.io/truck-load-planner/)
+[![Opening of the live tool: three steps, an input line, and a sample load being packed into a trailer with live axle loads](docs/screenshot.jpg)](https://avpsychology.github.io/truck-load-planner/)
 
 Plans how boxes go into a 13.60 m trailer so that the truck is not only full but also **loadable, unloadable and within its axle limits**. A C++ solver proposes; a separate evaluator that shares no code with it decides. The same engine runs in the browser with no server, no account and no upload.
 
