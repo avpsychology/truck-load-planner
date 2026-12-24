@@ -105,7 +105,17 @@ One of the 18 checks compares `CONTRACT.md` with a frozen audit copy that is kep
 
 ## Deploy
 
-`web/dist` works on any static host and under any sub-path. The included [workflow](.github/workflows/pages.yml) tests, builds and publishes to GitHub Pages. For Cloudflare Pages, use build command `node web/build.mjs` and output directory `web/dist`.
+`web/dist` works on any static host and under any sub-path. The live site is served from the `gh-pages` branch, which holds exactly that folder:
+
+```bash
+node web/build.mjs
+export GIT_INDEX_FILE=$(mktemp -u)
+git --work-tree=web/dist add -A -f .
+git push origin "$(git commit-tree "$(git write-tree)" -p origin/gh-pages -m 'Publish web/dist'):refs/heads/gh-pages"
+unset GIT_INDEX_FILE
+```
+
+The included [workflow](.github/workflows/pages.yml) tests, builds and publishes on every push instead, once the Pages source of the repository is set to GitHub Actions. For Cloudflare Pages, use build command `node web/build.mjs` and output directory `web/dist`.
 
 ## Türkçe özet
 
