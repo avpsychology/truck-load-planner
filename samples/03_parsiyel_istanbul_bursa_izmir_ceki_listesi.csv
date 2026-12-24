@@ -1,0 +1,15 @@
+﻿ÇEKİ LİSTESİ / PACKING LIST;;;;;;;;;;;
+Güzergâh: İstanbul - Bursa - İzmir;;;;;;;;;;;
+
+ KOD ;Açıklama;Uzunluk;Genişlik;yukseklik cm;KG / Adet;Koli Adedi;DURAK NO;FRAGILE;Döner mi;Max Üst Yük;Yük Grubu
+PRS-101;Tekstil Balyası;120 cm;80;125,5;260 kg;6;3;Hayır;Evet;300 kg;
+PRS-102;Seramik Karo Paleti;120 cm;80;75;1.100 kg;3;3;Hayır;Evet;1.150 kg;
+
+PRS-201;Boya Bidonu Paleti;120 cm;80;95;680,5 kg;3;2;hayır;evet;700 kg;KİMYA
+PRS-202;Lavabo Kolisi;60,5 cm;80;60;22,4 kg;8;2;EVET;Evet;;
+;;;;;;;;;;;
+PRS-203;İplik Bobini Paleti;110 cm;80;120;310 kg;6;2;Hayır;Evet;320 kg;
+PRS-301;Bisküvi Kolisi;60 cm;40;40;7,25 kg;48;1;Hayır;Evet;40 kg;Gıda
+PRS-302;Klima İç Ünite Kolisi;95,5 cm;40;35;14 kg;24;1;Hayır;Hayır;75 kg;
+
+TOPLAM;;;;;;98;;;;;

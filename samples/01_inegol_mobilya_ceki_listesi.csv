@@ -1,0 +1,11 @@
+Ürün Kodu;Ürün Adı;Boy (cm);En (cm);Yükseklik (cm);Brüt Kg;Adet;Durak;Çevrilebilir mi?;Kırılgan;Üstüne Max Yük (kg);Uyumsuz Grup
+INM-001;Üçlü Kanepe "Bursa";225;95,5;85;64,5;8;1;Evet;Hayır;140;
+INM-002;Tekli Berjer;90,5;85;100;28,75;10;1;evet;hayır;60;
+
+INM-003;Yemek Masası (demonte);180;95;12,5;42;12;1;E;H;500;
+ INM-004 ;Sandalye Kolisi 2'li;60;48;100;11,5;24;1;EVET;HAYIR;25;
+;;;;;;;;;;;
+INM-005;Camlı Vitrin;120,5;45;200;68,2;4;1;Evet;EVET;0;
+INM-006;No-Frost Buzdolabı;70;75;185;82;6;1;Evet;Hayır;0;
+INM-007;Çamaşır Makinesi 9 kg;60;65;87;70,4;12;1;Evet;Hayır;150;
+

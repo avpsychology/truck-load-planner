@@ -1,0 +1,9 @@
+SIRA;Stok Kodu;MALZEME CİNSİ;EN;BOY;YÜKS.;Birim Ağırlık;MİKTAR;İstif Limiti;kırılacak eşya;Döndürülebilir;Teslimat Sırası
+1;GBZ-JNR;Jeneratör Gövdesi;120 cm;150 cm;140 cm;2.900 kg;1 adet;300 kg;Hayır;Evet;1
+2;GBZ-KLP;Pres Kalıbı;100 cm;120 cm;60 cm;1.850 kg;2 adet;2.000 kg;Hayır;Evet;1
+3;GBZ-DSK;Fren Diski Paleti;80 cm;120 cm;70 cm;1.200 kg;6 adet;1.250 kg;Hayır;Evet;1
+
+4;GBZ-MIL;Aks Mili Demeti;60 cm;240 cm;35,5 cm;1.050,5 kg;2 AD;3.200 kg;hayır;evet;1
+5;GBZ-STR;Strafor Köpük Paleti;80 cm;120 cm;90 cm;28,5 kg;18 adet;60 kg;Hayır;Evet;1
+;;;;;;;;;;;
+6;GBZ-KRT;Karton Ambalaj Balyası;100cm;120cm;100cm;34 kg;8 adet;70 KG;Hayır;Evet;1
