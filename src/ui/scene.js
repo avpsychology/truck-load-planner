@@ -58,12 +58,14 @@ export class Stage {
   ask() { if (!this.f) this.f = requestAnimationFrame((t) => { this.f = 0; this.draw(t); }); }
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
-    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.v && !this.manual) this.look(this.view, true); this.ask();
+    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.v && !this.manual) this.look(this.view, !(performance.now() < this.glide)); if (this.v) this.r.render(this.s, this.cam); this.ask(); // drawn at once: a resized canvas is blank
   }
+  /** Taller than wide, judged by the part of the view that is free for the truck. */
+  get tall() { const [a, b, l, r] = this.insets?.() || []; return l === undefined ? this.cam.aspect < 1.1 : (this.host.clientWidth - l - r) / Math.max(1, this.host.clientHeight - a - b) < 1.8; }
   draw(t) {
     let more = false;
     if (this.fly) {
-      const u = this.fly, q = Math.min(1, (t - (u.t ??= t)) / 520), e = 1 - (1 - q) ** 3;
+      const u = this.fly, q = Math.min(1, (t - (u.t ??= t)) / u.ms), e = 1 - (1 - q) ** 3;
       this.cam.position.lerpVectors(u.p0, u.p1, e); this.c.target.lerpVectors(u.h0, u.h1, e); if (q < 1) more = true; else this.fly = null;
     }
     if (this.slide) {
@@ -186,16 +188,16 @@ export class Stage {
     for (let i = 0; i < this.shown; i++) if (this.ray.ray.intersectBox(this.boxes[i].box, v)) { const q = v.distanceToSquared(this.ray.ray.origin); if (q < d) { d = q; best = i; } } return best;
   }
   project(v) { const q = v.clone().project(this.cam); return q.z > 1 ? null : [(q.x + 1) / 2 * this.host.clientWidth, (1 - q.y) / 2 * this.host.clientHeight]; }
-  look(name, now) { // fit the whole rig for a named view, then centre it
+  look(name, now, ms = 520) { // fit the whole rig for a named view, then centre it
     this.view = name; this.manual = false; const B = this.bounds.clone(); if (!this.multi && (name === 'rear' || name === 'top')) B.min.x = -.2;
-    const tall = this.cam.aspect < 1.1, dir = new THREE.Vector3(...{ iso: this.multi ? (tall ? [.9, 1.1, 1] : [.36, .95, 1]) : tall ? [1.25, .80, 1] : [.72, .46, 1], top: [0, 1, .0001], side: [0, .07, 1], rear: [1, .14, .0001] }[name]).normalize(), h = B.getCenter(new THREE.Vector3()), k = this.cam.clone(), P = [];
+    const tall = this.tall, dir = new THREE.Vector3(...{ iso: this.multi ? (tall ? [.9, 1.1, 1] : [.36, .95, 1]) : tall ? [1.25, .80, 1] : [.72, .46, 1], top: [0, 1, .0001], side: [0, .07, 1], rear: [1, .14, .0001] }[name]).normalize(), h = B.getCenter(new THREE.Vector3()), k = this.cam.clone(), P = [];
     for (const a of [B.min.x, B.max.x]) for (const b of [B.min.y, B.max.y]) for (const c of [B.min.z, B.max.z]) P.push(new THREE.Vector3(a, b, c));
     const fit = (m) => { k.position.copy(h).addScaledVector(dir, m); k.lookAt(h); k.updateMatrixWorld(); let a = 9, b = -9, c = 9, d = -9; for (const v of P) { const q = v.clone().project(k); if (q.z > 1) return null; a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); } return [a, b, c, d]; };
-    const [top, foot] = this.insets?.() || [0, 0], H = this.host.clientHeight || 1, tallest = Math.min(this.multi ? 1.6 : 1.5, 2 - 2 * (top + foot) / H), mid = (foot - top) / H; // stay clear of the text above and the readings below
+    const [top, foot, left = 0, right = 0] = this.insets?.() || [0, 0], H = this.host.clientHeight || 1, wide = this.host.clientWidth || 1, widest = 1.9 * (1 - (left + right) / wide), across = (left - right) / wide, tallest = Math.min(this.multi ? 1.6 : 1.5, 2 - 2 * (top + foot) / H), mid = (foot - top) / H; // stay clear of the text above and the readings below
     let m = 20; for (let r = 0; r < 4; r++) {
-      let a = 3, b = 220; for (let i = 0; i < 24; i++) { const o = (a + b) / 2, q = fit(o); if (!q || q[1] - q[0] > 1.9 || q[3] - q[2] > tallest) a = o; else b = o; } m = b;
-      const q = fit(m), s = Math.tan(k.fov * Math.PI / 360) * m, X = new THREE.Vector3().setFromMatrixColumn(k.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(k.matrixWorld, 1); h.addScaledVector(X, (q[0] + q[1]) / 2 * s * k.aspect).addScaledVector(Y, ((q[2] + q[3]) / 2 - mid) * s);
+      let a = 3, b = 220; for (let i = 0; i < 24; i++) { const o = (a + b) / 2, q = fit(o); if (!q || q[1] - q[0] > widest || q[3] - q[2] > tallest) a = o; else b = o; } m = b;
+      const q = fit(m), s = Math.tan(k.fov * Math.PI / 360) * m, X = new THREE.Vector3().setFromMatrixColumn(k.matrixWorld, 0), Y = new THREE.Vector3().setFromMatrixColumn(k.matrixWorld, 1); h.addScaledVector(X, ((q[0] + q[1]) / 2 - across) * s * k.aspect).addScaledVector(Y, ((q[2] + q[3]) / 2 - mid) * s);
     }
-    const p1 = h.clone().addScaledVector(dir, m); if (now) { this.cam.position.copy(p1); this.c.target.copy(h); this.fly = null; } else this.fly = { p0: this.cam.position.clone(), p1, h0: this.c.target.clone(), h1: h }; this.ask();
+    const p1 = h.clone().addScaledVector(dir, m); if (now) { this.cam.position.copy(p1); this.c.target.copy(h); this.fly = null; } else this.fly = { p0: this.cam.position.clone(), p1, h0: this.c.target.clone(), h1: h, ms }; this.ask();
   }
 }

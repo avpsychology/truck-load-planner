@@ -8,6 +8,7 @@ import { MAX_ROWS, ceilingFor, fromItems, missing, toPlan } from '../input/rows.
 import { Superseded, fits, solve } from './engine-pool.js';
 import { garagePanel } from './garage.js';
 import { T, countText, getLang, num, pct, setLang, t, trim } from './i18n.js';
+import { introPanel } from './intro.js';
 import { listPanel, reason } from './list.js';
 import { Stage } from './scene.js';
 import { buildSheet } from './sheet.js';
@@ -17,12 +18,12 @@ const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelect
 const MAX_BOXES = 6000, MAX_LANES = 12, SAMPLE = '03_parsiyel_istanbul_bursa_izmir_ceki_listesi.csv', calm = matchMedia('(prefers-reduced-motion: reduce)').matches, narrow = matchMedia('(max-width: 900px)');
 // Colour is data. Stops get hues that stay clear of the axle states; weight is a grey tone; crush load is one ramp from paper to dark red.
 const STOP = ['#3F6F99', '#D3BE93', '#7C5B7E', '#6FA3A0', '#A9B4BF', '#8C6F5A', '#2F4858', '#B79BB5'], GREY = ['#F4F4F1', '#A9ADAE', '#45494C'], ONE = '#E4E3DC', HEAT = ['#F4F4F1', '#E9C7A6', '#CF6F42', '#7E1D14'];
-const ICON = { play: '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>', pause: '<svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>' }, KEEP = 'mm.load', SEEN = 'mm.seen';
+const ICON = { play: '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>', pause: '<svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>' }, KEEP = 'mm.load', SEEN = 'mm.intro';
 
 // src: one load as given. { key, rows, names, csv, label(), own, mine }: `own` was typed or edited here, `mine` also covers an opened file. Never changed in place.
 // out / skus: rows of the current load that the current vehicle cannot take, and the code each row prints on its boxes. manifest / res: the plan on screen.
 const S = { presets: [], src: null, vehicle: 'std', own: null, out: new Map(), skus: [], shown: null, manifest: null, res: null, none: false, truck: 0, step: 0, playing: 0, mode: 'load', note: null, tell: null, log: null, busy: null, hover: -1, open: false, run: 0, cmp: 0, past: [], tag: null, first: false }, solved = new Map(), mine = new Map();
-let stage = null, list = null, garage = null, timer = 0, serial = 0;
+let stage = null, list = null, garage = null, intro = null, back = null, timer = 0, serial = 0;
 const vehicleOf = (id) => (id === 'own' ? ownVehicle(S.own) : VEHICLES[id]), rowName = (r, src = S.src) => (!r.renamed && src.names[r.sku]?.[getLang()]) || r.name;
 const nameOf = (sku) => { const { src, skus } = S.shown, r = src.rows[skus.indexOf(sku)]; return (r && rowName(r, src)) || sku; };
 const boxes = () => S.res?.plan.trucks[S.truck]?.placements || [], trucksText = (n) => countText(n, S.vehicle), eye = () => S.mode === 'eye', axleName = (k) => t(k === 'rear' ? 'rearAxle' : k);
@@ -74,11 +75,10 @@ function drawHint() { // one line, only when cargo is left out: why, and the way
   const e = $('#hint'), w = [...S.out.values()], bad = w.find((x) => x.code !== 'missing'), id = bad && roomier(); e.hidden = !w.length || !!S.busy || eye(); if (e.hidden) return;
   e.textContent = bad ? reason(bad) + (id ? '. ' + t('swap', { v: t(id) }) : '') : reason(w[0]); e.onclick = () => (id ? pickVehicle(id) : side('list'));
 }
-/** The opening plan is the introduction: one line says what this is, one says how to put an own load in its place. Gone for good with the first click, key, paste or drop. */
-function drawGuide() { if (!S.first) return; $('#what').hidden = false; $('#ways').hidden = !S.res || !!S.src.own; }
+/** Who arrives by a link came for that plan and gets no opening, only one line that says what this is. Gone with the first click, key, paste or drop. */
+function drawGuide() { if (S.first) $('#what').hidden = false; }
 function retire() {
-  if (!S.first) return; S.first = false; try { localStorage.setItem(SEEN, '1'); } catch { /* private mode: shown again next time */ }
-  const e = [$('#what'), $('#ways')]; e.forEach((x) => { x.dataset.off = ''; }); setTimeout(() => e.forEach((x) => { x.hidden = true; }), calm ? 0 : 300);
+  if (!S.first) return; S.first = false; const e = $('#what'); e.dataset.off = ''; setTimeout(() => { e.hidden = true; }, calm ? 0 : 300);
 }
 function drawHead() {
   const h = $('#result'), v = $('#verdict'); drawHint(); drawGuide();
@@ -133,7 +133,7 @@ function drawStage() { // boxes, lanes and colours for the current truck and mod
   if (!eye()) { $('#tags').innerHTML = tags; stage?.load([{ boxes: B }], loadColour()); return; }
   $('#tags').innerHTML = `<span id="lEye" class="lane">${t('eye')}</span><span id="lOpt" class="lane">${t('opt')}</span>`; if (!stage) return;
   // two columns, by eye on the left; on a tall screen one column with the optimised trucks in front
-  const v = S.manifest.vehicle, r = stage.rigBox, len = r.max.x - r.min.x + 3, pitch = v.width_cm / 100 + 2.6, tall = stage.cam.aspect < 1.1, E = S.res.eye.trucks.slice(0, MAX_LANES), O = S.res.plan.trucks.slice(0, MAX_LANES);
+  const v = S.manifest.vehicle, r = stage.rigBox, len = r.max.x - r.min.x + 3, pitch = v.width_cm / 100 + 2.6, tall = stage.tall, E = S.res.eye.trucks.slice(0, MAX_LANES), O = S.res.plan.trucks.slice(0, MAX_LANES);
   const lane = (x, z) => (k, i) => ({ boxes: k.placements, x, z: z - i * pitch, lamps: states(weighAt(k.placements, k.placements.length, v)) });
   const lanes = tall ? [...O.map(lane(0, 0)), ...E.map(lane(0, -O.length * pitch - 2))] : [...E.map(lane(0, 0)), ...O.map(lane(len, 0))], h = v.height_cm / 100 + .4, V = window.THREE.Vector3, mid = (l) => new V(l.x + v.length_cm / 200, h, l.z - v.width_cm / 200);
   S.lanes = { eye: mid(lanes[tall ? lanes.length - 1 : E.length - 1]), opt: mid(lanes[tall ? O.length - 1 : lanes.length - 1]) }; stage.load(lanes, loadColour()); stage.show(stage.boxes.length);
@@ -144,12 +144,13 @@ function drawPickers() {
   const e = $('#load'), k = S.src?.key, own = [...mine.values()].slice(-5); e.ariaLabel = t('load'); if ((S.src?.mine || S.src?.trial) && !own.includes(S.src)) own.push(S.src);
   e.innerHTML = [...own.map((x) => [x.key, x.label()]), ...['heavy', 'lifo', 'mixed'].map((id) => [id, t(id)]), ['sample', t('sampleName')]].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join(''); if (k) e.value = k;
   const f = $('#fleet'), v = vehicleOf(S.vehicle), size = `${trim(v.length_cm)} × ${trim(v.width_cm)} × ${trim(v.height_cm)}`; f.textContent = S.vehicle === 'own' ? `${t('own_')} ${narrow.matches ? trim(v.length_cm) + ' cm' : size}` : t(S.vehicle + (narrow.matches ? '_' : '')); f.ariaLabel = `${t('vehicles')}: ${f.textContent}`; f.title = t('inside', { l: trim(v.length_cm), w: trim(v.width_cm), h: trim(v.height_cm) });
+  $('#sheet').textContent = t(narrow.matches ? 'sheet_' : 'sheet'); $('#sheet').ariaLabel = t('sheet'); $('#share').textContent = t('link'); $('#share').ariaLabel = t('share'); $('#help').textContent = matchMedia('(max-width: 1180px)').matches ? '?' : t('help'); $('#help').ariaLabel = $('#help').title = t('help');
   $('#say').placeholder = t(narrow.matches ? 'say_' : 'say'); $('#say').ariaLabel = t('sayLabel');
   const w = $('#views'), at = w.value || 'iso'; w.ariaLabel = t('views'); w.innerHTML = ['iso', 'side', 'top', 'rear'].map((x) => `<option value="${x}">${t(x)}</option>`).join(''); w.value = at;
 }
 function drawText() {
   document.documentElement.lang = getLang(); document.title = t('title'); $$('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
-  $('#lang').textContent = getLang() === 'tr' ? 'EN' : 'TR'; $('#lang').ariaLabel = getLang() === 'tr' ? 'English' : 'Türkçe'; $('#lang').lang = getLang() === 'tr' ? 'en' : 'tr'; $('#modes').ariaLabel = t('modes'); $('#trucks').ariaLabel = t('trucks'); $('#tryMax').innerHTML = `${t('tryAsk')} <b>${t('tryMax')}</b>`;
+  $('#lang').textContent = t('other'); $('#lang').ariaLabel = t('otherName'); $('#lang').lang = t('otherLang'); intro.draw(); $('#modes').ariaLabel = t('modes'); $('#trucks').ariaLabel = t('trucks');
   $('#prev').ariaLabel = t('prev'); $('#next').ariaLabel = t('next'); $('#step').ariaLabel = t('step'); $('#modes').hidden = !S.res; $('#list').ariaLabel = t('list'); $('#garage').ariaLabel = t('vehicles'); drawPickers(); drawPlay(); drawNote(); drawHead(); drawLegend(); drawDrawer(); list.draw(); garage.draw(); drawRead();
   if (S.res || S.none) { drawStage(); drawStep(); }
 }
@@ -188,14 +189,14 @@ async function plan({ live = false } = {}) {
   const me = ++S.run, src = S.src, v = vehicleOf(S.vehicle), p = toPlan(src.rows, v, ''), n = p.manifest ? p.manifest.items.reduce((a, i) => a + i.quantity, 0) : 0; clearTimeout(timer); stop(); S.cmp++;
   Object.assign(S, { out: p.out, skus: p.skus }); list.refresh();
   if (stage && !S.res && !S.none) { stage.vehicle(v); stage.look('iso', true); } // an empty trailer is on screen from the first frame
-  const many = n > MAX_BOXES; S.note = many ? () => t('tooMany', { n: num(n), m: num(MAX_BOXES) }) : null; S.busy = null; drawPickers(); drawNote(); $('#sheet').disabled = true; if (n && !many) { S.busy = 'build'; drawHead(); }
+  const many = n > MAX_BOXES; S.note = many ? () => t('tooMany', { n: num(n), m: num(MAX_BOXES) }) : null; S.busy = null; drawPickers(); drawNote(); $('#sheet').disabled = $('#share').disabled = true; if (n && !many) { S.busy = 'build'; drawHead(); }
   try {
     const r = many ? { manifest: null, res: null, skus: p.skus } : await solveIn(src, S.vehicle, (s) => { if (me === S.run) { S.busy = s; drawHead(); } }); if (me !== S.run) return;
     const moved = JSON.stringify(S.manifest?.vehicle) !== JSON.stringify(v), at = live ? S.truck : 0;
     Object.assign(S, { manifest: r.manifest || { vehicle: v, items: [], stops: [1], scenario_id: '' }, res: r.res, none: !r.res, many, truck: Math.min(at, (r.res?.plan.trucks.length || 1) - 1), busy: null, hover: -1, step: 0, shown: { src, skus: r.skus } }); if (S.none && eye()) S.mode = 'load';
     $('#tip').hidden = true; $('#modes').hidden = !S.res; if (stage && (moved || !stage.v)) stage.vehicle(v);
-    drawHead(); drawLegend(); drawStage(); drawDrawer(); list.refresh(); garage.refresh(); garage.press(); if (!live || moved) stage?.look(stage.view); $('#sheet').disabled = !boxes().length;
-    if (!eye()) { if (live || calm || document.hidden || !stage || S.none) { S.step = boxes().length; drawStep(); } else { drawStep(); play(1100); } }
+    drawHead(); drawLegend(); drawStage(); drawDrawer(); list.refresh(); garage.refresh(); garage.press(); if (!live || moved) stage?.look(stage.view); $('#sheet').disabled = !boxes().length; $('#share').disabled = !src.rows.length;
+    if (intro.on()) { drawStep(); intro.refresh(); } else if (!eye()) { if (live || calm || document.hidden || !stage || S.none) { S.step = boxes().length; drawStep(); } else { drawStep(); play(1100); } }
     if (!$('#garage').hidden) compare();
   } catch (e) { if (e instanceof Superseded || me !== S.run) return; console.error(e); S.busy = null; S.note = () => t('failed', { e: e.message }); drawHead(); drawNote(); }
 }
@@ -282,19 +283,41 @@ const load = () => ({ title: S.src.own ? S.src.title || (S.src.base ? S.src.labe
 /** The own list survives a reload, in this browser only. An address that carried a load no longer matches once it is edited. */
 function keep() { if (!S.src?.own) return; store(JSON.stringify(pack(load()))); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
 function restore(q) { if (!q) return false; Object.assign(S, { vehicle: q.vehicle, own: q.own || S.own }); use(ownSrc(q.rows, { title: q.title })); return true; }
-async function share(b) {
+async function share(b, label = 'share') {
   const hash = '#' + await encode(load()); history.replaceState(null, '', hash); const url = location.href; let ok = true;
   try { await navigator.clipboard.writeText(url); } catch { const e = document.createElement('textarea'); e.value = url; document.body.append(e); e.select(); ok = document.execCommand('copy'); e.remove(); }
-  if (ok) { b.textContent = t('shared'); b.addEventListener('blur', () => { b.textContent = t('share'); }, { once: true }); setTimeout(() => { b.textContent = t('share'); }, 2500); }
+  if (ok) { b.textContent = t('shared'); b.addEventListener('blur', () => { b.textContent = t(label); }, { once: true }); setTimeout(() => { b.textContent = t(label); }, 2500); }
+}
+
+// ---------------------------------------------------------------- opening
+/** The film always plays the first sample in the standard trailer. The visitor's own state waits in `back` and returns untouched. */
+function film() {
+  const p = S.presets.find((x) => x.id === 'heavy'); if (!p) return; if (S.mode !== 'load') selectMode('load');
+  Object.assign(S, { src: { key: 'heavy', id: p.manifest.scenario_id, label: () => t('heavy'), rows: fromItems(p.manifest.items), names: p.names }, vehicle: 'std', log: null, tell: null }); if (stage) stage.view = 'iso'; $('#views').value = 'iso'; return plan();
+}
+const RESTING = ['#bar', '#stage', '#list', '#drawer', '#garage', '#pop'], rest = (on) => { document.body.toggleAttribute('data-intro', on); for (const s of RESTING) $(s).inert = on; };
+function reopen() { side(null); pop(false); park(false); S.note = null; drawNote(); back = { src: S.src, vehicle: S.vehicle, log: S.log, tell: S.tell }; rest(true); intro.open(); if (!narrow.matches) $('#iSkip').focus(); film(); }
+/** Leaves the opening for the tool: the same stage, the camera glides to its working place. `then`: what the visitor asked for on the way in. */
+function enter(then) {
+  if (!intro.on()) return then?.(); try { localStorage.setItem(SEEN, '1'); } catch { /* private mode: shown again next time */ }
+  intro.close(); rest(false); if (S.mode !== 'load') selectMode('load'); full(); const b = back; back = null; if (stage) stage.glide = performance.now() + 400;
+  if (b) Object.assign(S, b); if (then) then(); else if (b) plan(); else if (S.res) { drawHead(); drawStep(); }
+  if (stage?.v) stage.look('iso', calm, 900); if (!narrow.matches && !then) { S.hush = true; $('#say').focus({ preventScroll: true }); S.hush = false; } // ready to type; the result stays uncovered
+}
+const filmLines = () => (S.src?.rows || []).map((r) => `${num(r.qty)} ${rowName(r)} ${trim(r.l)}x${trim(r.w)}x${trim(r.h)} ${trim(r.kg)} kg`);
+function filmPaper() { // the loading order in short: neighbouring steps with the same product are one line
+  if (!S.res) return null; const B = boxes(), v = S.manifest.vehicle, low = narrow.matches, runs = []; B.forEach((p, i) => { const r = runs.at(-1); if (r?.p.sku === p.sku) r.b = i + 1; else runs.push({ p, a: i + 1, b: i + 1 }); });
+  return { title: t('sheet'), sub: `${t(S.vehicle)}, ${t('facts', { b: num(B.length), kg: num(B.reduce((a, p) => a + p.weight_kg, 0)) + ' kg' })}`, rows: runs.slice(0, low ? 4 : 8).map(({ p, a, b }) => [a === b ? a : `${a}–${b}`, nameOf(p.sku), t('iPcs', { n: b - a + 1 }), t('iFrom', { a: num(p.x) })].slice(0, low ? 3 : 4)), more: t('iMore', { n: num(B.length) }),
+    axles: weighAt(B, B.length, v).axles.map((a) => [t(a.k + '_'), `${num(a.kg)} kg`]), link: `${location.host}${location.pathname}#l=…` };
 }
 
 // ---------------------------------------------------------------- events
 function tags() {
-  if (!S.res) return; const W = stage.host.clientWidth, laid = [];
+  if (!S.res) return; const W = stage.host.clientWidth, laid = [], [, , left = 0, right = 0] = intro.on() ? insets() : [];
   const put = (id, at, dy, on = true) => { // keep every tag inside the view and off its neighbours
     const e = $(id), ends = on ? [at].flat().map((v) => stage.project(v)) : [null]; if (!e) return; e.hidden = ends.includes(null); if (e.hidden) return;
     const [p, r] = [ends[0], ends.at(-1)], q = [(p[0] + r[0]) / 2, (p[1] + r[1]) / 2];
-    const w = e.offsetWidth, h = e.offsetHeight, x = Math.max(6, Math.min(W - w - 6, q[0] - w / 2)); const edge = (u) => (p[0] === r[0] ? q[1] : p[1] + (r[1] - p[1]) * Math.max(0, Math.min(1, (u - p[0]) / (r[0] - p[0])))); let y = dy < 0 ? q[1] + dy - h : Math.max(edge(x), edge(x + w)) + dy; // below the whole plate edge
+    const w = e.offsetWidth, h = e.offsetHeight, x = Math.max(left + 6, Math.min(W - right - w - 6, q[0] - w / 2)); const edge = (u) => (p[0] === r[0] ? q[1] : p[1] + (r[1] - p[1]) * Math.max(0, Math.min(1, (u - p[0]) / (r[0] - p[0])))); let y = dy < 0 ? q[1] + dy - h : Math.max(edge(x), edge(x + w)) + dy; // below the whole plate edge
     if (dy > 0) { for (const o of laid) if (x < o.x + o.w + 6 && o.x < x + w + 6 && Math.abs(y - o.y) < h + 4) y = o.y + h + 4; laid.push({ x, y, w }); }
     e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
   };
@@ -303,7 +326,9 @@ function tags() {
   for (const k in stage.axleAt) put('#ax-' + k, stage.axleAt[k], 8, !flat || stage.manual);
 }
 function insets() { // [px above, px below] the truck that belong to text
-  const h = $('#view').clientHeight, l = $('#lens').getBoundingClientRect(), y = l.top - $('#view').getBoundingClientRect().top, low = y > h / 2; const going = $$('#head [data-off]').reduce((a, e) => a + e.offsetHeight, 0); return [Math.min(h * (S.first ? .4 : .3), $('#head').offsetTop + $('#head').offsetHeight - going + 8), Math.min(h * .3, (low ? h - y : 0) + (narrow.matches ? 44 : 64))];
+  if (intro.on()) return intro.insets($('#view'));
+  const h = $('#view').clientHeight, l = $('#lens').getBoundingClientRect(), y = l.top - $('#view').getBoundingClientRect().top, low = y > h / 2; const going = $$('#head [data-off]').reduce((a, e) => a + e.offsetHeight, 0); const list = narrow.matches && !$('#list').hidden; // on a phone the open list leaves a low view without readings
+  return [Math.min(h * (list ? .5 : S.first ? .4 : .3), $('#head').offsetTop + $('#head').offsetHeight - going + 8), list ? 10 : Math.min(h * (narrow.matches ? .42 : .3), (low ? h - y : 0) + (narrow.matches ? 78 : 64))];
 }
 function hover(e, tap) {
   if (!S.res || (!tap && (e.buttons || e.pointerType === 'touch'))) return; const r = $('#view').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, i = stage.pick(x, y), tip = $('#tip');
@@ -315,20 +340,21 @@ function hover(e, tap) {
 function wire() {
   $('#load').onchange = (e) => { const v = e.target.value; if (v === S.src.key) return; S.past.push(S.src); if (v === 'sample') sample(); else if (mine.has(v)) use(mine.get(v)); else preset(v); };
   $('#fleet').onclick = () => park($('#garage').hidden); $('#rows').onclick = () => side($('#list').hidden ? 'list' : null);
-  const say = $('#say'); say.oninput = () => drawRead(); say.onfocus = () => { pop(false); park(false); if (S.src || S.none) drawRead(); }; say.onclick = () => drawRead(); say.onblur = () => drawRead(); say.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } };
+  const say = $('#say'); say.oninput = () => drawRead(); say.onfocus = () => { pop(false); park(false); if (!S.hush && (S.src || S.none)) drawRead(); }; say.onclick = () => drawRead(); say.onblur = () => drawRead(); say.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } };
   $('#read').onpointerdown = (e) => { e.preventDefault(); if (e.target.closest('.k')) commit(); }; // the line keeps its focus
-  addEventListener('paste', (e) => { const s = e.clipboardData?.getData('text') || '', field = /INPUT|TEXTAREA/.test(e.target.tagName); if (e.defaultPrevented || (field && (e.target !== say || !/[\n\t]/.test(s.trim()))) || !s.trim()) return; e.preventDefault(); if (e.target === say) say.value = ''; paste(s); });
-  addEventListener('hashchange', async () => { const q = await openLink(location.hash); if (q) restore(q); else if (location.hash.startsWith('#l=')) refuse(() => t('linkBad')); });
+  addEventListener('paste', (e) => { const s = e.clipboardData?.getData('text') || '', field = /INPUT|TEXTAREA/.test(e.target.tagName); if (e.defaultPrevented || (field && ((e.target !== say && e.target.id !== 'iSay') || !/[\n\t]/.test(s.trim()))) || !s.trim()) return; e.preventDefault(); if (e.target === say) say.value = ''; enter(() => paste(s)); });
+  addEventListener('hashchange', async () => { const q = await openLink(location.hash); if (q) enter(() => restore(q)); else if (location.hash.startsWith('#l=')) refuse(() => t('linkBad')); });
   $('#lang').onclick = () => { setLang(getLang() === 'tr' ? 'en' : 'tr'); drawText(); };
-  $('#csv').onclick = () => { if (S.open) drawer(false); pop($('#pop').hidden); }; $('#pick').onclick = () => $('#file').click(); $('#file').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openCsv(await f.arrayBuffer(), f.name); };
+  $('#csv').onclick = () => { if (S.open) drawer(false); pop($('#pop').hidden); }; $('#pick').onclick = () => $('#file').click(); $('#file').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { const c = await f.arrayBuffer(); enter(() => openCsv(c, f.name)); } };
   $('#sample').onclick = sample; $('#sheet').onclick = downloadSheet; $('#verdict').onclick = () => drawer(!S.open);
   $('#modes').onclick = (e) => e.target.dataset.m && selectMode(e.target.dataset.m); $('#views').onchange = (e) => { $('#tip').hidden = true; if (stage?.v) stage.look(e.target.value); };
   $('#play').onclick = () => (S.playing ? stop() : S.res && play()); $('#prev').onclick = () => S.res && go(S.step - 1); $('#next').onclick = () => S.res && go(S.step + 1); $('#step').oninput = (e) => S.res && go(Number(e.target.value));
-  $('#tryEye').onclick = () => selectMode('eye'); $('#tryMax').onclick = () => trial(t('tryMax'));
+  $('#help').onclick = reopen; $('#share').onclick = () => S.src && share($('#share'), 'link');
   for (const k of ['click', 'input', 'change', 'paste', 'drop']) addEventListener(k, retire, true); // before the control acts, so the view is framed without the guide
   addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && !e.altKey && !['Tab', 'Shift', 'Escape', 'CapsLock'].includes(e.key)) retire(); }, true);
   $('#trucks').onclick = (e) => e.target.dataset.i && selectTruck(Number(e.target.dataset.i)); narrow.onchange = drawPickers;
   addEventListener('keydown', (e) => {
+    if (intro.on()) { if (e.key === 'Escape') enter(); return; }
     if (e.key === 'Escape') { if (!$('#pop').hidden) { pop(false); $('#csv').focus(); } else if (!$('#garage').hidden) { park(false); $('#fleet').focus(); } else if (e.target === say) say.blur(); else if (!$('#list').hidden) { side(null); $('#rows').focus(); } else if (S.open) { drawer(false); $('#verdict').focus(); } return; }
     if (!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey && !e.altKey && /^\d$/.test(e.key)) return say.focus(); // a digit anywhere starts a line
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName) && S.past.length) { e.preventDefault(); return undo(); }
@@ -338,7 +364,7 @@ function wire() {
   addEventListener('pointerdown', (e) => { if (!e.target.closest('#pop,#csv')) pop(false); if (!e.target.closest('#garage,#fleet')) park(false); });
   let depth = 0; const has = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   addEventListener('dragenter', (e) => { if (has(e)) { depth++; $('#drop').hidden = false; } }); addEventListener('dragleave', (e) => { if (has(e) && --depth <= 0) { depth = 0; $('#drop').hidden = true; } });
-  addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', async (e) => { e.preventDefault(); depth = 0; $('#drop').hidden = true; const f = e.dataTransfer.files[0]; if (f) openCsv(await f.arrayBuffer(), f.name); });
+  addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', async (e) => { e.preventDefault(); depth = 0; $('#drop').hidden = true; const f = e.dataTransfer.files[0]; if (f) { const c = await f.arrayBuffer(); enter(() => openCsv(c, f.name)); } });
   const v = $('#view'), off = () => { $('#tip').hidden = true; if (S.hover >= 0) { S.hover = -1; stage.show(stage.multi ? stage.boxes.length : S.step); } }; let down = null;
   v.addEventListener('pointermove', (e) => stage && e.target.id === 'gl' && hover(e)); v.addEventListener('pointerleave', (e) => e.pointerType !== 'touch' && off());
   v.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; if (e.pointerType === 'touch' && S.hover >= 0) off(); }); v.addEventListener('pointerup', (e) => { if (stage && down && e.pointerType === 'touch' && e.target.id === 'gl' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 8) hover(e, true); });
@@ -348,12 +374,18 @@ list = listPanel($('#list'), { src: () => S.src, out: () => S.out, title: () => 
   edit, undo, canUndo: () => S.past.length > 0, fill, mark, paste, share, close: () => { side(null); $('#rows').focus(); }, next: () => $('#say').focus(), rename: (x) => { if (!S.src.own) { S.past.push(S.src); S.src = ownSrc(S.src.rows, { names: S.src.names, csv: S.src.csv }); if (S.shown) S.shown = { ...S.shown, src: S.src }; } S.src.title = x.slice(0, 80); mine.set(S.src.key, S.src); keep(); drawPickers(); } });
 garage = garagePanel($('#garage'), { vehicle: () => S.vehicle, own: () => S.own, need, pick: (id) => { pickVehicle(id); park(false); $('#fleet').focus(); }, done: () => { park(false); $('#fleet').focus(); }, setOwn: (v) => { S.own = v; S.vehicle = 'own'; S.tell = null; keep(); garage.press(); drawPickers(); clearTimeout(timer); timer = setTimeout(() => plan(), 250); } });
 
+intro = introPanel($('#intro'), { calm, narrow: () => narrow.matches, ready: () => !!S.res && !S.busy && S.shown?.src === S.src, lines: filmLines, paper: filmPaper, mode: (m) => S.mode !== m && selectMode(m), fill: (k) => { const n = Math.round(boxes().length * k); if (n !== S.step) { S.step = n; drawStep(); } },
+  result: () => t('result', { a: trucksText(S.res.eye.trucks.length), b: trucksText(S.res.plan.trucks.length) }), max: () => enter(() => trial(t('tryMax'))), csv: () => $('#file').click(), skip: () => enter(), lang: () => $('#lang').onclick(),
+  own: (line) => { const r = line && readLine(line); if (line && (!r || r.missing.length === 4)) return t('readNo'); enter(() => { $('#say').focus({ preventScroll: true }); if (line) { $('#say').value = line; commit(); } }); return ''; } });
+
 if (/^tr\b/i.test(navigator.language)) setLang('tr');
-try { S.first = !localStorage.getItem(SEEN) && !localStorage.getItem(KEEP); } catch { S.first = true; }
+const linked = location.hash.startsWith('#l='); let fresh = true; try { fresh = !localStorage.getItem(SEEN); } catch { /* private mode: always the first visit */ } S.first = fresh && linked;
 wire(); try { stage = new Stage($('#gl'), $('#view')); stage.onframe = tags; stage.insets = insets; } catch (e) { console.warn(e); S.note = () => t('noWebgl'); }
+if (fresh && !linked) { rest(true); intro.open(); }
 drawText();
-if (matchMedia('(hover: hover) and (pointer: fine)').matches && !narrow.matches) $('#say').focus({ preventScroll: true }); // ready to type, without the help text that a click brings
+if (matchMedia('(hover: hover) and (pointer: fine)').matches && !narrow.matches) $(intro.on() ? '#iSay' : '#say').focus({ preventScroll: true }); // ready to type, without the help text that a click brings
 S.presets = await (await fetch('presets.json')).json();
-const linked = location.hash.startsWith('#l='), kept = () => { try { return unpack(JSON.parse(localStorage.getItem(KEEP))); } catch { return null; } };
-if (!S.src && !restore(linked ? await openLink(location.hash) : kept())) { await preset('heavy'); if (linked) refuse(() => t('linkBad')); }
+const kept = () => { try { return unpack(JSON.parse(localStorage.getItem(KEEP))); } catch { return null; } };
+if (intro.on() && !S.src) { const q = kept(); if (q) back = { src: ownSrc(q.rows, { title: q.title }), vehicle: q.vehicle, own: q.own || S.own, log: null, tell: null }; await film(); }
+else if (!S.src && !restore(linked ? await openLink(location.hash) : kept())) { await preset('heavy'); if (linked) refuse(() => t('linkBad')); }
 if (Object.keys(T.en).some((k) => !(k in T.tr))) console.error('missing Turkish strings');

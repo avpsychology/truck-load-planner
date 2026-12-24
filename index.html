@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>3D truck load planner with axle loads</title>
 <meta name="description" content="Type or paste a packing list and get a 3D loading plan for any truck, trailer, container or van: axle loads, crush limits and stop order checked, loading sheet included. Runs in the browser, nothing is uploaded.">
 <link rel="canonical" href="https://avpsychology.github.io/truck-load-planner/">
@@ -38,13 +38,13 @@
   <div id="entry"><input id="say" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="read"><div id="read" role="status" hidden></div></div>
   <select id="load"></select>
   <button id="fleet" class="drop" aria-expanded="false" aria-controls="garage"></button>
-  <div class="acts"><button id="rows" class="txt" aria-expanded="false" aria-controls="list" data-t="list"></button><button id="csv" class="txt" aria-expanded="false" aria-controls="pop" data-t="csv"></button><button id="sheet" class="txt" data-t="sheet" disabled></button><button id="lang" class="txt"></button></div>
+  <div class="acts"><button id="rows" class="txt" aria-expanded="false" aria-controls="list" data-t="list"></button><button id="csv" class="txt" aria-expanded="false" aria-controls="pop" data-t="csv"></button><button id="share" class="txt" disabled></button><button id="sheet" class="txt" disabled></button><button id="help" class="txt"></button><button id="lang" class="txt"></button></div>
 </header>
 <main id="stage">
   <div id="view">
     <canvas id="gl"></canvas>
     <div id="tags"></div>
-    <div id="head"><p id="what" data-t="what" hidden></p><h1 id="result" role="status"></h1><button id="verdict" aria-expanded="false" aria-controls="drawer" hidden></button><button id="hint" hidden></button><div id="trucks" class="seg" role="group" hidden></div><p id="ways" hidden><span data-t="ways"></span><button id="tryEye" data-t="tryEye"></button><button id="tryMax"></button></p></div>
+    <div id="head"><p id="what" data-t="what" hidden></p><h1 id="result" role="status"></h1><button id="verdict" aria-expanded="false" aria-controls="drawer" hidden></button><button id="hint" hidden></button><div id="trucks" class="seg" role="group" hidden></div></div>
     <div id="lens"><div id="modes" class="seg" role="group"><button data-m="load"></button><button data-m="crush"></button><button data-m="eye"></button></div><div id="legend"></div></div>
     <div id="tip" hidden></div>
     <div id="note" role="alert" hidden></div>
@@ -59,6 +59,14 @@
 <aside id="list" hidden></aside>
 <div id="garage" hidden></div>
 <div id="pop" hidden><button id="pick" class="txt solid" data-t="pick"></button><button id="sample" class="txt" data-t="sample"></button><p data-t="csvHelp"></p><p data-t="csvHelp2"></p><p data-t="dropSub"></p></div><input id="file" type="file" accept=".csv,.txt,.tsv,text/csv" hidden>
+<section id="intro" aria-labelledby="iTitle" hidden>
+  <header><strong data-i="iMark"></strong><button id="iLang" class="txt"></button><button id="iSkip" class="txt" data-i="iSkip"></button></header>
+  <div class="pitch"><h1 id="iTitle" data-i="iTitle"></h1><p data-i="iSub"></p></div>
+  <div id="film"><div id="msg" aria-hidden="true"></div><p id="cap" aria-hidden="true"></p><div id="paper" aria-hidden="true"></div><button id="iPlay" class="ico"></button></div>
+  <ol id="steps"><li><button><b>1</b><strong data-i="i1"></strong><span data-i="i1_"></span></button></li><li><button><b>2</b><strong data-i="i2"></strong><span data-i="i2_"></span></button></li><li><button><b>3</b><strong data-i="i3"></strong><span data-i="i3_"></span></button></li></ol>
+  <div class="do"><input id="iSay" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="iErr"><button id="iGo" class="txt solid"></button><p id="iErr" role="alert" hidden></p><button id="iMax" class="txt" data-i="iMax"></button><button id="iCsv" class="txt" data-i="iCsv"></button></div>
+  <ul id="iFleet"></ul>
+</section>
 <div id="drop" hidden><strong data-t="drop"></strong></div>
 </body>
 </html>
