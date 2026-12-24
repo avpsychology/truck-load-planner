@@ -77,7 +77,7 @@ body[data-intro]{background:var(--scene)}body[data-intro] :is(#bar,#player,#head
 .do{grid-area:do;padding:clamp(18px,3.4vh,32px) 0 20px 48px;display:flex;flex-wrap:wrap;align-content:start;gap:8px 24px}#iSay{flex:1 1 60%;min-width:0;height:48px;border:1px solid var(--ink);border-radius:0;background:#F6F6F4;color:var(--ink);font:inherit;font-size:16px;padding:0 14px}#iSay::placeholder{color:var(--mid);opacity:1}#iSay:focus{outline:2px solid var(--ink);outline-offset:-1px}
 #iGo{height:48px;padding:0 24px;font-size:16px;font-weight:500;margin-left:-24px}#iErr{flex:0 0 100%;color:#8A5A00;font-weight:500;font-size:14px}.do .txt:not(.solid){font-size:15px;padding:8px 0;text-decoration:underline;text-decoration-color:var(--mid);text-underline-offset:4px}
 #film{grid-area:film;position:relative;min-height:0}#iPlay{position:absolute;right:20px;bottom:12px;width:44px;height:44px;pointer-events:auto!important}#iPlay svg{fill:currentColor;stroke:none}
-#msg,#cap,#paper{position:absolute;opacity:0;transition:opacity .35s,transform .6s cubic-bezier(.2,.7,.2,1)}[data-s="0"] #msg,[data-s="1"] #cap,[data-s="2"] #paper{opacity:1;transform:none}
+#msg,#cap,#paper{position:absolute;opacity:0;transition:opacity .12s,transform .6s cubic-bezier(.2,.7,.2,1)}[data-s="0"] #msg,[data-s="1"] #cap,[data-s="2"] #paper{opacity:1;transform:none;transition:opacity .35s .12s,transform .6s cubic-bezier(.2,.7,.2,1)}
 #msg{right:28px;top:28px;padding:14px 18px;background:#F6F6F4;border:1px solid var(--line);font-size:15px;line-height:1.6;white-space:pre;font-variant-numeric:tabular-nums}#msg span{visibility:hidden}#msg i{display:inline-block;width:1px;height:1.1em;margin-right:-1px;background:var(--ink);vertical-align:-.15em}
 #cap{right:28px;top:28px;font-size:26px;line-height:1.2;letter-spacing:-.015em;color:var(--mid)}#cap b{font-weight:500;color:var(--ink)}
 #paper{right:72px;top:50%;width:min(440px,62%);margin-top:-250px;padding:26px 28px 22px;background:#FBFBF9;border:1px solid var(--line);box-shadow:0 18px 40px -22px rgba(0,0,0,.45);transform:translateY(60px);font-size:14px;font-variant-numeric:tabular-nums}
@@ -111,14 +111,19 @@ body[data-intro]{background:var(--scene)}body[data-intro] :is(#bar,#player,#head
   #intro{grid:"top" 52px "pitch" auto "film" minmax(0,1fr) "steps" auto "do" auto/minmax(0,1fr)}#intro header{padding:0 12px;gap:4px}#intro header .txt{min-width:44px;height:44px;padding:0 6px;font-size:15px}#intro header strong{font-size:16px}#iSkip{margin-right:-6px}
   .pitch{padding:16px 16px 0;background:var(--scene)}.pitch h1{font-size:27px;line-height:1.12}.pitch p{font-size:15px;line-height:1.42;margin-top:8px;max-width:none}
   #steps{padding:0 16px;margin:0;background:var(--scene)}#steps button{padding:0;align-content:center;grid-template-columns:24px 1fr}#steps b{grid-row:auto}#steps span{display:none;grid-column:2;margin:0 0 7px}#steps [aria-current=step] span{display:block}#steps [aria-current=step] strong{padding-top:7px}#steps [aria-current=step] b{padding-top:6px}
-  .do{padding:12px 16px calc(6px + env(safe-area-inset-bottom));background:var(--scene);gap:0 12px;justify-content:space-between}#iSay{display:none}#iGo{flex:0 0 100%;margin:0;height:52px;font-size:17px}.do .txt:not(.solid){min-height:44px;font-size:16px;padding:0 4px}#iFleet{display:none}
+  .do{padding:12px 16px calc(6px + env(safe-area-inset-bottom));background:var(--scene);gap:0 12px;justify-content:space-between}#iSay{display:none}#iGo{flex:0 0 100%;margin:0;height:52px;font-size:17px}.do .txt:not(.solid){flex:1 1 0;min-height:44px;margin-top:8px;font-size:16px;padding:0 4px;border:1px solid var(--ink);text-align:center;text-decoration:none}#iFleet{display:none}
   #msg{left:16px;right:auto;top:10px;padding:7px 11px;font-size:14px;line-height:1.45;max-width:calc(100% - 32px);overflow:hidden}#cap{left:16px;right:16px;top:12px;font-size:19px}#iPlay{right:6px;bottom:2px}
-  #paper{left:16px;right:16px;top:10px;width:auto;margin:0;padding:12px 14px}#paper h3{font-size:17px}#paper table{margin-top:8px}#paper td{padding:3px 6px 3px 0}#paper table+p,#paper dl{display:none}#paper .url{margin-top:10px;padding-top:8px;font-size:14px;letter-spacing:-.03em}
+  #film{container-type:size;overflow:hidden}#paper{left:16px;right:16px;top:10px;width:auto;max-height:calc(100% - 20px);overflow:hidden;margin:0;padding:12px 14px;transform:translateY(12px)}#paper h3{font-size:17px}#paper table{margin-top:8px}#paper td{padding:3px 6px 3px 0}#paper table+p,#paper dl{display:none}#paper .url{margin-top:10px;padding-top:8px;font-size:14px;letter-spacing:-.03em}
 }
 /* What a phone browser leaves with its own bars on screen: the steps stand side by side, so the film keeps its height. */
 @media (max-width:900px) and (min-height:481px) and (max-height:740px){
   #now span{display:none}.pitch{padding-top:12px}.pitch h1{font-size:24px}.pitch p{margin-top:6px}#steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}#steps button{display:flex;flex-direction:column;justify-content:flex-start;height:100%;padding:2px 0 9px}#steps button :is(b,strong,span){padding:0!important}#steps strong{font-size:15px;line-height:1.2}#steps [aria-current=step] span{display:none}.do{padding-top:12px}
 }
+/* The sheet is cut to the height the film really has, whatever the browser bars or the text size leave of it. */
+@container (max-height:270px){#paper tr:nth-child(n+3){display:none}#paper .url{padding-right:36px}}
+@container (max-height:205px){#paper .url{display:none}}
+@media (max-width:900px) and (min-height:481px) and (max-height:650px){.pitch p{display:none}}
+@media (max-width:900px) and (min-height:481px) and (max-height:600px){#steps b{display:none}}
 /* A phone on its side is too low for one screen: the page scrolls, and a vertical swipe on the stage scrolls it too. */
 @media (max-width:900px) and (max-height:480px){
   body:not([data-intro]){height:auto;min-height:100dvh;overflow:auto;grid-template-rows:52px 52px 420px calc(52px + env(safe-area-inset-bottom))}html{height:auto}#gl{touch-action:pan-y!important}
