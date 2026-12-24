@@ -11,8 +11,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export function introPanel(el, api) {
   const $ = (s) => el.querySelector(s), steps = [...el.querySelectorAll('#steps button')]; let s = 0, q = 0, run = 0, done = false, was = '';
   const icon = () => { const k = run ? 'pause' : done ? 'again' : 'play'; $('#iPlay').innerHTML = `<svg viewBox="0 0 16 16">${ICON[k]}</svg>`; $('#iPlay').ariaLabel = t(run ? 'iPause' : done ? 'iAgain' : 'iPlay'); };
+  const low = () => $('#film').clientHeight < 300; // a short phone: one line less, so the card stays clear of the truck
   function message(k) { // the whole text is laid out from the start, so the card never changes its size
-    const all = api.lines().slice(0, api.narrow() ? 3 : 5), text = all.join('\n'), n = Math.round(text.length * k); $('#msg').innerHTML = `${esc(text.slice(0, n))}<i></i><span>${esc(text.slice(n))}</span>`;
+    const all = api.lines().slice(0, api.narrow() ? (low() ? 2 : 3) : 5), text = all.join('\n'), n = Math.round(text.length * k); $('#msg').innerHTML = `${esc(text.slice(0, n))}<i></i><span>${esc(text.slice(n))}</span>`;
   }
   function paper() {
     const p = api.paper(), key = p && JSON.stringify(p); if (!p || was === key) return; was = key;
@@ -45,6 +46,6 @@ export function introPanel(el, api) {
     draw, on: () => !el.hidden, refresh: () => { if (!el.hidden) show(); },
     open() { el.hidden = false; el.scrollTop = 0; draw(); jump(0); }, close() { pause(); el.hidden = true; },
     /** Room around the film window, in px of the 3D view: [above, below, left, right]. */
-    insets(view) { const a = $('#film').getBoundingClientRect(), b = view.getBoundingClientRect(), low = api.narrow(); return [a.top - b.top + (low ? 72 : 96), b.bottom - a.bottom + (low ? 64 : 84), a.left - b.left, b.right - a.right + (low ? 0 : 24)]; },
+    insets(view) { const a = $('#film').getBoundingClientRect(), b = view.getBoundingClientRect(), phone = api.narrow(); return [a.top - b.top + (phone ? (low() ? 74 : 94) : 96), b.bottom - a.bottom + (phone ? (low() ? 72 : 64) : 84), a.left - b.left, b.right - a.right + (phone ? 0 : 24)]; },
   };
 }
