@@ -6,6 +6,9 @@
 <title>3D truck load planner with axle loads</title>
 <meta name="description" content="Type or paste a packing list and get a 3D loading plan for any truck, trailer, container or van: axle loads, crush limits and stop order checked, loading sheet included. Runs in the browser, nothing is uploaded.">
 <link rel="canonical" href="https://avpsychology.github.io/truck-load-planner/">
+<link rel="alternate" hreflang="en" href="https://avpsychology.github.io/truck-load-planner/">
+<link rel="alternate" hreflang="tr" href="https://avpsychology.github.io/truck-load-planner/tr/">
+<link rel="alternate" hreflang="x-default" href="https://avpsychology.github.io/truck-load-planner/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Truck Load Planner">
 <meta property="og:url" content="https://avpsychology.github.io/truck-load-planner/">
@@ -38,14 +41,14 @@
   <div id="entry"><input id="say" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="read"><div id="read" role="status" hidden></div></div>
   <select id="load"></select>
   <button id="fleet" class="drop" aria-expanded="false" aria-controls="garage"></button>
-  <div class="acts"><button id="rows" class="txt" aria-expanded="false" aria-controls="list" data-t="list"></button><button id="csv" class="txt" aria-expanded="false" aria-controls="pop" data-t="csv"></button><button id="share" class="txt" disabled></button><button id="sheet" class="txt" disabled></button><button id="help" class="txt"></button><button id="lang" class="txt"></button></div>
+  <div class="acts"><button id="rows" class="txt" aria-expanded="false" aria-controls="list" data-t="list">List</button><button id="csv" class="txt" aria-expanded="false" aria-controls="pop" data-t="csv">CSV</button><button id="share" class="txt" disabled></button><button id="sheet" class="txt" disabled></button><button id="help" class="txt"></button><button id="lang" class="txt"></button></div>
 </header>
 <main id="stage">
   <div id="view">
     <canvas id="gl"></canvas>
     <div id="tags"></div>
-    <div id="head"><p id="what" data-t="what" hidden></p><h1 id="result" role="status"></h1><button id="verdict" aria-expanded="false" aria-controls="drawer" hidden></button><button id="hint" hidden></button><div id="trucks" class="seg" role="group" hidden></div></div>
-    <div id="lens"><div id="modes" class="seg" role="group"><button data-m="load"></button><button data-m="crush"></button><button data-m="eye"></button></div><div id="legend"></div></div>
+    <div id="head"><p id="what" data-t="what" hidden>3D loading plan for any vehicle: axle loads checked, loading sheet ready.</p><h1 id="result" role="status"></h1><button id="verdict" aria-expanded="false" aria-controls="drawer" hidden></button><button id="hint" hidden></button><div id="trucks" class="seg" role="group" hidden></div></div>
+    <div id="lens"><div id="modes" class="seg" role="group"><button data-m="load"></button><button data-m="crush"></button><button data-m="eye"></button><button data-m="road"></button></div><div id="legend"></div></div>
     <div id="tip" hidden></div>
     <div id="note" role="alert" hidden></div>
   </div>
@@ -54,19 +57,20 @@
     <div class="track"><input id="step" type="range" min="0" max="1" value="0"><div id="ticks" aria-hidden="true"></div></div>
     <output id="count"></output><select id="views"></select><div id="now"></div>
   </div>
+  <div id="road" hidden></div>
 </main>
 <aside id="drawer" hidden></aside>
 <aside id="list" hidden></aside>
 <div id="garage" hidden></div>
-<div id="pop" hidden><button id="pick" class="txt solid" data-t="pick"></button><button id="sample" class="txt" data-t="sample"></button><p data-t="csvHelp"></p><p data-t="csvHelp2"></p><p data-t="dropSub"></p></div><input id="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/comma-separated-values" hidden>
+<div id="pop" hidden><button id="pick" class="txt solid" data-t="pick">Choose file</button><button id="sample" class="txt" data-t="sample">Open a messy sample</button><p data-t="csvHelp">Required columns: product code or name, length, width, height, weight, quantity.</p><p data-t="csvHelp2">Optional: stop, rotatable, fragile, max stack load, incompatible group. Any separator, Turkish or English headers.</p><p data-t="dropSub">You can also drop a file on the page. It never leaves this browser.</p></div><input id="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/comma-separated-values" hidden>
 <section id="intro" aria-labelledby="iTitle" hidden>
-  <header><strong data-i="iMark"></strong><button id="iLang" class="txt"></button><button id="iSkip" class="txt" data-i="iSkip"></button></header>
-  <div class="pitch"><h1 id="iTitle" data-i="iTitle"></h1><p data-i="iSub"></p></div>
+  <header><strong data-i="iMark">Truck Load Planner</strong><button id="iLang" class="txt"></button><button id="iSkip" class="txt" data-i="iSkip">Skip to the tool</button></header>
+  <div class="pitch"><h1 id="iTitle" data-i="iTitle">Type your load and see how it goes on the truck.</h1><p data-i="iSub">A 3D loading plan for 8 vehicle types or your own size, with axle loads, crushing and stop order checked. Free, no account, and your load stays in this browser.</p></div>
   <div id="film"><div id="msg" aria-hidden="true"></div><p id="cap" aria-hidden="true"></p><div id="paper" aria-hidden="true"></div><button id="iPlay" class="ico"></button></div>
-  <ol id="steps"><li><button><b>1</b><strong data-i="i1"></strong><span data-i="i1_"></span></button></li><li><button><b>2</b><strong data-i="i2"></strong><span data-i="i2_"></span></button></li><li><button><b>3</b><strong data-i="i3"></strong><span data-i="i3_"></span></button></li></ol>
-  <div class="do"><input id="iSay" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="iErr"><button id="iGo" class="txt solid"></button><p id="iErr" role="alert" hidden></p><button id="iMax" class="txt" data-i="iMax"></button><button id="iCsv" class="txt" data-i="iCsv"></button></div>
+  <ol id="steps"><li><button><b>1</b><strong data-i="i1">Enter your load</strong><span data-i="i1_">Typed, pasted from Excel or WhatsApp, or a CSV.</span></button></li><li><button><b>2</b><strong data-i="i2">See the plan and the axle loads</strong><span data-i="i2_">In 3D, next to what loading by eye would need.</span></button></li><li><button><b>3</b><strong data-i="i3">Take the sheet or the link</strong><span data-i="i3_">Print it for the forklift, or send the plan as a link.</span></button></li></ol>
+  <div class="do"><input id="iSay" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="iErr"><button id="iGo" class="txt solid"></button><p id="iErr" role="alert" hidden></p><button id="iMax" class="txt" data-i="iMax">How many boxes fit?</button><button id="iCsv" class="txt" data-i="iCsv">Choose a CSV</button></div>
   <ul id="iFleet"></ul>
 </section>
-<div id="drop" hidden><strong data-t="drop"></strong></div>
+<div id="drop" hidden><strong data-t="drop">Drop the packing list to plan it</strong></div>
 </body>
 </html>

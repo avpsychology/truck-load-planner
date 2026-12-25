@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TIR ve konteyner yükleme planı: 3D, aks yükü hesaplı, ücretsiz</title>
+<meta name="description" content="Yükünüzü yazın, TIR, kamyon, konteyner veya panelvan için 3D yükleme planını görün: aks yükleri, durak sırası, araç yüksekliği ve forklift föyü. Ücretsiz, üyelik yok.">
+<link rel="canonical" href="https://avpsychology.github.io/truck-load-planner/tr/">
+<link rel="alternate" hreflang="en" href="https://avpsychology.github.io/truck-load-planner/">
+<link rel="alternate" hreflang="tr" href="https://avpsychology.github.io/truck-load-planner/tr/">
+<link rel="alternate" hreflang="x-default" href="https://avpsychology.github.io/truck-load-planner/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Truck Load Planner">
+<meta property="og:url" content="https://avpsychology.github.io/truck-load-planner/tr/">
+<meta property="og:title" content="TIR ve konteyner yükleme planı: 3D, aks yükü hesaplı, ücretsiz">
+<meta property="og:description" content="Yükünüzü yazın, TIR, kamyon, konteyner veya panelvan için 3D yükleme planını görün: aks yükleri, durak sırası, araç yüksekliği ve forklift föyü. Ücretsiz, üyelik yok.">
+<meta property="og:image" content="https://avpsychology.github.io/truck-load-planner/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="3D view of a loaded trailer with live axle loads: by eye 3 trucks, optimised 1 truck">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TIR ve konteyner yükleme planı: 3D, aks yükü hesaplı, ücretsiz">
+<meta name="twitter:description" content="Yükünüzü yazın, TIR, kamyon, konteyner veya panelvan için 3D yükleme planını görün: aks yükleri, durak sırası, araç yüksekliği ve forklift föyü. Ücretsiz, üyelik yok.">
+<meta name="twitter:image" content="https://avpsychology.github.io/truck-load-planner/og.jpg">
+<meta name="twitter:image:alt" content="3D view of a loaded trailer with live axle loads: by eye 3 trucks, optimised 1 truck">
+<meta name="theme-color" content="#E9EAE8">
+<!-- connect-src 'self': an uploaded packing list has nowhere to go -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="../src/ui/style.css">
+<script src="../vendor/three.bundle.js" defer></script>
+<script type="module" src="../src/ui/app.js"></script>
+</head>
+<body>
+<header id="bar">
+  <div id="entry"><input id="say" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="read"><div id="read" role="status" hidden></div></div>
+  <select id="load"></select>
+  <button id="fleet" class="drop" aria-expanded="false" aria-controls="garage"></button>
+  <div class="acts"><button id="rows" class="txt" aria-expanded="false" aria-controls="list" data-t="list">Liste</button><button id="csv" class="txt" aria-expanded="false" aria-controls="pop" data-t="csv">CSV</button><button id="share" class="txt" disabled></button><button id="sheet" class="txt" disabled></button><button id="help" class="txt"></button><button id="lang" class="txt"></button></div>
+</header>
+<main id="stage">
+  <div id="view">
+    <canvas id="gl"></canvas>
+    <div id="tags"></div>
+    <div id="head"><p id="what" data-t="what" hidden>Her araç için 3D yükleme planı: aks yükleri denetli, forklift föyü hazır.</p><h1 id="result" role="status"></h1><button id="verdict" aria-expanded="false" aria-controls="drawer" hidden></button><button id="hint" hidden></button><div id="trucks" class="seg" role="group" hidden></div></div>
+    <div id="lens"><div id="modes" class="seg" role="group"><button data-m="load"></button><button data-m="crush"></button><button data-m="eye"></button><button data-m="road"></button></div><div id="legend"></div></div>
+    <div id="tip" hidden></div>
+    <div id="note" role="alert" hidden></div>
+  </div>
+  <div id="player">
+    <button id="play" class="ico"></button><button id="prev" class="ico step"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button><button id="next" class="ico step"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    <div class="track"><input id="step" type="range" min="0" max="1" value="0"><div id="ticks" aria-hidden="true"></div></div>
+    <output id="count"></output><select id="views"></select><div id="now"></div>
+  </div>
+  <div id="road" hidden></div>
+</main>
+<aside id="drawer" hidden></aside>
+<aside id="list" hidden></aside>
+<div id="garage" hidden></div>
+<div id="pop" hidden><button id="pick" class="txt solid" data-t="pick">Dosya seç</button><button id="sample" class="txt" data-t="sample">Kirli örneği aç</button><p data-t="csvHelp">Zorunlu sütunlar: ürün kodu veya adı, boy, en, yükseklik, ağırlık, adet.</p><p data-t="csvHelp2">İsteğe bağlı: durak, döndürülebilir, kırılgan, azami istif yükü, uyumsuz grup. Her ayırıcı, Türkçe veya İngilizce başlık.</p><p data-t="dropSub">Dosyayı sayfaya da bırakabilirsiniz. Bu tarayıcıdan çıkmaz.</p></div><input id="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/comma-separated-values" hidden>
+<section id="intro" aria-labelledby="iTitle" hidden>
+  <header><strong data-i="iMark">Yük Planlayıcı</strong><button id="iLang" class="txt"></button><button id="iSkip" class="txt" data-i="iSkip">Atla, araca geç</button></header>
+  <div class="pitch"><h1 id="iTitle" data-i="iTitle">Yükünüzü yazın, araca nasıl dizileceğini görün.</h1><p data-i="iSub">8 araç tipi veya kendi kasanız için 3D yükleme planı. Aks yükü, ezilme ve durak sırası denetlenir. Ücretsiz, üyelik yok, yükünüz bu tarayıcıdan çıkmaz.</p></div>
+  <div id="film"><div id="msg" aria-hidden="true"></div><p id="cap" aria-hidden="true"></p><div id="paper" aria-hidden="true"></div><button id="iPlay" class="ico"></button></div>
+  <ol id="steps"><li><button><b>1</b><strong data-i="i1">Yükünüzü girin</strong><span data-i="i1_">Elle, Excel veya WhatsApp’tan ya da CSV ile.</span></button></li><li><button><b>2</b><strong data-i="i2">Planı ve kantarı görün</strong><span data-i="i2_">3D dizilim, aks yükleri ve göz kararıyla farkı.</span></button></li><li><button><b>3</b><strong data-i="i3">Föyü veya bağlantıyı alın</strong><span data-i="i3_">Föyü indirin ya da planı bağlantıyla gönderin.</span></button></li></ol>
+  <div class="do"><input id="iSay" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-describedby="iErr"><button id="iGo" class="txt solid"></button><p id="iErr" role="alert" hidden></p><button id="iMax" class="txt" data-i="iMax">Kaç koli sığar?</button><button id="iCsv" class="txt" data-i="iCsv">CSV yükle</button></div>
+  <ul id="iFleet"></ul>
+</section>
+<div id="drop" hidden><strong data-t="drop">Planlamak için çeki listesini bırakın</strong></div>
+</body>
+</html>
