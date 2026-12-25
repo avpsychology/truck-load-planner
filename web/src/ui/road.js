@@ -16,13 +16,13 @@ export function highest({ floor, v, cab, boxes, open, over }) {
 }
 export const metres = (cm) => num(cm / 100, 2) + ' m';
 
-/** api: state() -> { floor, over, open, at }, set(patch), stops() -> [{ s, name, kg, state }], at(i), rename(stop, name) */
+/** api: state() -> { floor, over, open, at }, set(patch), stops() -> [{ s, name, n, kg | null, state }], at(i), rename(stop, name) */
 export function roadPanel(el, api) {
   const step = (k, label, unit, d) => `<div class="stp" role="group" aria-label="${t(label)}"><span>${t(label)}</span><button data-k="${k}" data-d="${-d}" aria-label="${t(label)} −">−</button><output data-o="${k}"></output><button data-k="${k}" data-d="${d}" aria-label="${t(label)} +">+</button></div>`;
   const label = (s, name) => (name ? `${s} ${name}` : t('stopN', { s })); let more = false; // on a phone the finer figures wait behind one button
   const draw = () => {
     if (el.hidden) return; const L = api.stops(), R = api.state(), now = L[R.at];
-    el.innerHTML = `<div class="route"><div class="line" role="group" aria-label="${t('rRoute')}">${L.map((x, i) => `<button data-at="${i}" aria-pressed="${i === R.at}" data-c="${x.state}"><i></i><b></b><small>${num(x.kg)} kg</small></button>`).join('')}</div>${now.s ? `<input id="place" maxlength="40" autocomplete="off" placeholder="${t('rPlace')}" aria-label="${t('rPlace')}">` : `<p>${t(L.length > 1 ? 'rTap' : 'rOne')}</p>`}</div>
+    el.innerHTML = `<div class="route"><div class="line" role="group" aria-label="${t('rRoute')}">${L.map((x, i) => `<button data-at="${i}" aria-pressed="${i === R.at}" data-c="${x.state}"><i></i><b></b><small>${x.kg === null ? t('pcs', { n: num(x.n) }) : `${num(x.kg)} kg`}</small></button>`).join('')}</div>${now.s ? `<input id="place" maxlength="40" autocomplete="off" placeholder="${t('rPlace')}" aria-label="${t('rPlace')}">` : `<p>${t(L.length > 1 ? 'rTap' : 'rOne')}</p>`}</div>
 <div class="gate">${step('floor', 'rFloor', 'cm', 1)}${step('over', 'rOver', 'cm', 5)}<button id="more" class="txt" aria-expanded="${more}">${t('rMore')}</button><button id="open" class="sw" aria-pressed="${R.open}">${t('rOpen')}</button></div>`;
     L.forEach((x, i) => { el.querySelector(`[data-at="${i}"] b`).textContent = x.s ? label(x.s, x.name) : t('rStart'); }); const p = el.querySelector('#place'); if (p) p.value = now.name; values(); // names are text, never markup
   };

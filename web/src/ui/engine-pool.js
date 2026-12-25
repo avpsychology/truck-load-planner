@@ -1,5 +1,5 @@
 import { solverView } from '../engine/gear.js';
-import { WORKERS, conduct } from '../engine/solver.js';
+import { WORKERS, conduct, stuck } from '../engine/solver.js';
 
 const HARD_LIMIT_MS = 15000; // only slow devices or thousands of boxes ever reach this; the search budget itself is work-based
 let pool = null, seq = 0, run = 0; const waiting = new Map();
@@ -34,9 +34,10 @@ export async function solve(manifest, onStage, effortMs) {
 const PROBE_OPS = 220000 * 700, ROUNDS = 5;
 /** Quick question with a yes or "not found": does this load fit into n vehicles? Same search, no balancing. A yes is a real packing; a no is not a proof. */
 export async function fits(manifest, n) {
-  const me = ++run; await claim(manifest); let best = null; const all = pool.map((_, i) => i), size = (r) => r.best.tr.length;
+  const me = ++run, near = []; await claim(manifest); let best = null; const all = pool.map((_, i) => i), size = (r) => r.best.tr.length;
   const ask = async (method, args) => { const r = await Promise.all(all.map((i) => call(i, method, args))); if (me !== run) throw new Superseded(); for (const x of r) if (!best || size(x) < size(best)) best = x; return r; };
   const first = await ask('greedy', [PROBE_OPS * .1, PROBE_OPS * .1]); if (first.some((r) => r.un.some((x) => x > 0))) return false;
-  for (let k = 0; k < ROUNDS && size(best) > n; k++) { if (size(best) > n + 1) break; await Promise.all(all.map((i) => call(i, 'adopt', [best.best]))); await ask('search', [PROBE_OPS * .18]); }
+  // a round without progress is a no
+  for (let k = 0; k < ROUNDS && size(best) > n && !(near.length > 1 && (stuck(near) || near.at(-1) > near.at(-2) * .95)); k++) { if (size(best) > n + 1) break; await Promise.all(all.map((i) => call(i, 'adopt', [best.best]))); near.push(Math.min(...(await ask('search', [PROBE_OPS * .18])).map((r) => r.near))); }
   return size(best) <= n;
 }

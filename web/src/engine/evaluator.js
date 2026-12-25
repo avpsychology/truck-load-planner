@@ -1,5 +1,11 @@
 // Line-by-line port of evaluator/engine.py: the six hard physical invariants of CONTRACT.md section 5.
 // Knows nothing about the solver. web/test proves the output equal to the Python original, violations included.
+// Optional fields the original does not have; a manifest without them is judged exactly as engine.py judges it:
+//   item.tiltable               may lie on its side or stand on end. A tilted box carries nothing: its stacking limit is only known for the upright position.
+//   item.stack_same_sku_only    only its own product code may stand on it
+//   vehicle.obstacles_cm        fixed blocks on the floor (wheel arches): [{ x0, x1, y0, y1, h }]
+//   vehicle.door_cm             { w, h }: a tilted box must still pass the door
+//   clearance_cm                free gap that must stay between boxes standing side by side
 
 const TOL_CM = 0.01, TOL_KG = 1e-6, TOL_DECLARED_KG = 0.01, EPS = 1e-9, MIN_SUPPORT = 0.75;
 export const R1 = 'R1_BOUNDS_OVERLAP_COMPLETENESS', R2 = 'R2_GRAVITY_SUPPORT', R3 = 'R3_CRUSH_LOAD',
@@ -53,6 +59,8 @@ export function parseVehicle(m) {
   for (const k of ['length_cm', 'width_cm', 'height_cm', 'payload_max_kg']) num(merged, k, 'vehicle', null, true);
   v.limits_kg = {}; for (const k in DEFAULT_LIMITS) v.limits_kg[k] = num(limits, k, 'vehicle.limits_kg');
   if (v.rear_bogie_x_cm <= v.kingpin_x_cm) throw new InputError("rear_bogie_x_cm, kingpin_x_cm'den buyuk olmali");
+  if (raw.obstacles_cm !== undefined) v.obstacles = typed(raw, 'obstacles_cm', 'vehicle', 'list').map((o, i) => { const q = {}; for (const k of ['x0', 'x1', 'y0', 'y1', 'h']) q[k] = num(o, k, `vehicle.obstacles_cm[${i}]`); return q; });
+  if (raw.door_cm !== undefined) v.door = { w: num(raw.door_cm, 'w', 'vehicle.door_cm', null, true), h: num(raw.door_cm, 'h', 'vehicle.door_cm', null, true) };
   return v;
 }
 
@@ -65,7 +73,8 @@ export function parseItems(m) {
     const group = raw.incompatible_group ?? null;
     if (group !== null && typeof group !== 'string') throw new InputError(`${w}.incompatible_group metin veya null olmali`);
     const it = { sku: typed(raw, 'sku', w, 'str'), stop: int(raw, 'stop', w), l: num(raw, 'length_cm', w, null, true), w: num(raw, 'width_cm', w, null, true),
-      h: num(raw, 'height_cm', w, null, true), kg: num(raw, 'weight_kg', w, 0), rotatable: typed(raw, 'rotatable_xy', w, 'bool'), fragile, max_stack, group };
+      h: num(raw, 'height_cm', w, null, true), kg: num(raw, 'weight_kg', w, 0), rotatable: typed(raw, 'rotatable_xy', w, 'bool'), fragile, max_stack, group,
+      tilt: raw.tiltable === undefined ? false : typed(raw, 'tiltable', w, 'bool'), own_only: raw.stack_same_sku_only === undefined ? false : typed(raw, 'stack_same_sku_only', w, 'bool') };
     const qty = int(raw, 'quantity', w, 0), key = keyOf(it.sku, it.stop), old = lines.get(key);
     if (old) {
       if (Object.keys(it).some((k) => it[k] !== old[k])) throw new InputError(`${w}: ${it.sku}/durak ${it.stop} celiskili ozelliklerle tekrarlanmis`);
@@ -90,6 +99,7 @@ function parseBox(raw, w, lines) {
   b.x1 = b.x + b.dx; b.y1 = b.y + b.dy; b.z1 = b.z + b.dz;
   b.item = lines.get(keyOf(b.sku, b.plan_stop)) || [...lines.values()].filter((l) => l.sku === b.sku).sort(lineCmp)[0] || null;
   b.stop = b.item ? b.item.stop : b.plan_stop; b.kg = b.item ? b.item.kg : b.plan_kg;
+  b.tilted = !!b.item && b.item.tilt && Math.abs(b.dz - b.item.h) > TOL_CM + EPS;
   return b;
 }
 export function parsePlan(plan, lines) {
@@ -151,8 +161,19 @@ const viol = (rule, check, t, b, deviation, unit, message, { other, coordinate =
   coordinate: b ? { x: b.x, y: b.y, z: b.z } : coordinate, actual, limit, deviation, unit, message,
 });
 
-function checkR1(trucks, unplaced, lines, v) {
+/** How far a box is from the nearest position its line allows on its side or on end: rolled about the truck's length, or pitched about its width; both also turned on the floor when that is allowed. */
+function tiltedDeviation(b, it) {
+  const ways = [[it.l, it.h, it.w], [it.h, it.w, it.l]]; if (it.rotatable) ways.push([it.h, it.l, it.w], [it.w, it.h, it.l]);
+  return Math.min(...ways.map(([x, y, z]) => Math.max(Math.abs(b.dx - x), Math.abs(b.dy - y), Math.abs(b.dz - z))));
+}
+
+function checkR1(trucks, unplaced, lines, v, gap) {
   const out = [], placed = new Map(), first = new Map(), size = [v.length_cm, v.width_cm, v.height_cm];
+  const declared = (t, b, it) => { // what the plan says about a box against what the packing list says
+    const dkg = Math.abs(b.plan_kg - it.kg);
+    if (dkg > TOL_DECLARED_KG + EPS) out.push(viol(R1, 'weight', t, b, dkg, 'kg', 'weight_kg manifestle uyusmuyor', { actual: b.plan_kg, limit: it.kg }));
+    if (b.plan_stop !== it.stop) out.push(viol(R1, 'stop', t, b, Math.abs(b.plan_stop - it.stop), 'durak', 'stop manifestle uyusmuyor', { actual: b.plan_stop, limit: it.stop }));
+  };
   for (const t of trucks) {
     for (const b of t.boxes) {
       const over = Math.max(-b.x, -b.y, -b.z, b.x1 - size[0], b.y1 - size[1], b.z1 - size[2]);
@@ -162,19 +183,27 @@ function checkR1(trucks, unplaced, lines, v) {
       const it = b.item;
       if (!it) { out.push(viol(R1, 'unknown_sku', t, b, 1, 'adet', `SKU manifestte yok: ${b.sku}`)); continue; }
       placed.set(it, (placed.get(it) || 0) + 1);
+      for (const o of v.obstacles || []) {
+        const depth = Math.min(overlap(b.x, b.x1, o.x0, o.x1), overlap(b.y, b.y1, o.y0, o.y1), overlap(b.z, b.z1, 0, o.h));
+        if (depth > TOL_CM + EPS) out.push(viol(R1, 'obstacle', t, b, depth, 'cm', 'Kutu kasadaki sabit engele (tekerlek davlumbazi) giriyor', { limit: TOL_CM }));
+      }
+      if (b.tilted && v.door && (b.dz > v.door.h + TOL_CM || (it.rotatable ? Math.min(b.dx, b.dy) : b.dy) > v.door.w + TOL_CM)) out.push(viol(R1, 'door', t, b, 1, 'adet', 'Yan yatirilmis kutu kapidan gecmiyor'));
       const straight = Math.max(Math.abs(b.dx - it.l), Math.abs(b.dy - it.w)), turned = Math.max(Math.abs(b.dx - it.w), Math.abs(b.dy - it.l));
+      if (b.tilted && tiltedDeviation(b, it) <= TOL_CM + EPS) { declared(t, b, it); continue; }
       const dev = Math.max(Math.min(straight, turned), Math.abs(b.dz - it.h));
       if (dev > TOL_CM + EPS) out.push(viol(R1, 'dimensions', t, b, dev, 'cm', 'Kutu olculeri manifestle uyusmuyor', { limit: TOL_CM }));
       else if (!it.rotatable && straight > TOL_CM + EPS) out.push(viol(R1, 'rotation', t, b, straight, 'cm', 'rotatable_xy=false kutu X-Y cevrilmis', { limit: TOL_CM }));
-      const dkg = Math.abs(b.plan_kg - it.kg);
-      if (dkg > TOL_DECLARED_KG + EPS) out.push(viol(R1, 'weight', t, b, dkg, 'kg', 'weight_kg manifestle uyusmuyor', { actual: b.plan_kg, limit: it.kg }));
-      if (b.plan_stop !== it.stop) out.push(viol(R1, 'stop', t, b, Math.abs(b.plan_stop - it.stop), 'durak', 'stop manifestle uyusmuyor', { actual: b.plan_stop, limit: it.stop }));
+      declared(t, b, it);
     }
     const byX = t.boxes.slice().sort((a, b) => a.x - b.x || strCmp(a.id, b.id));
     for (let i = 0; i < byX.length; i++) for (let j = i + 1; j < byX.length; j++) {
       const a = byX[i], b = byX[j]; if (b.x >= a.x1 - TOL_CM) break;
       const depth = Math.min(overlap(a.x, a.x1, b.x, b.x1), overlap(a.y, a.y1, b.y, b.y1), overlap(a.z, a.z1, b.z, b.z1));
       if (depth > TOL_CM + EPS) { const [p, q] = boxCmp(a, b) <= 0 ? [a, b] : [b, a]; out.push(viol(R1, 'overlap', t, p, depth, 'cm', 'Iki kutu 3D cakisiyor (en kucuk girisim derinligi)', { other: q, limit: TOL_CM })); }
+    }
+    if (gap > 0) for (let i = 0; i < byX.length; i++) for (let j = i + 1; j < byX.length; j++) { // side by side: the gap must be there along the truck or across it
+      const a = byX[i], b = byX[j]; if (b.x >= a.x1 + gap - TOL_CM) break; if (overlap(a.z, a.z1, b.z, b.z1) <= TOL_CM + EPS) continue;
+      const free = Math.max(-overlap(a.x, a.x1, b.x, b.x1), -overlap(a.y, a.y1, b.y, b.y1)); if (free >= -TOL_CM && free < gap - TOL_CM - EPS) out.push(viol(R1, 'clearance', t, a, gap - free, 'cm', 'Iki kutu arasinda istenen bosluk payi yok', { other: b, actual: free, limit: gap }));
     }
   }
   for (const it of [...lines.values()].sort(lineCmp)) {
@@ -209,6 +238,8 @@ function checkR3(trucks) {
     const loads = stackLoads(t), touched = new Set(t.contacts.flatMap((c) => c.map((x) => x[0])));
     t.boxes.forEach((b, i) => {
       if (!b.item) return;
+      if (b.item.own_only) for (const [u, c] of t.contacts.entries()) if (c.some((x) => x[0] === i) && t.boxes[u].sku !== b.sku) out.push(viol(R3, 'own_kind', t, b, 1, 'adet', 'Yalniz kendi cinsi ustune konabilir; ustunde baska urun var', { other: t.boxes[u] }));
+      if (b.tilted) { if (touched.has(i)) out.push(viol(R3, 'tilted', t, b, loads[i], 'kg', 'Yan yatirilmis kutunun ustune temas var', { actual: loads[i], limit: 0 })); return; }
       if (b.item.fragile) { if (touched.has(i)) out.push(viol(R3, 'fragile', t, b, loads[i], 'kg', 'Kirilgan kutunun ustune temas var', { actual: loads[i], limit: 0 })); }
       else if (loads[i] > b.item.max_stack + TOL_KG) out.push(viol(R3, 'overload', t, b, loads[i] - b.item.max_stack, 'kg', "Kumulatif ust yuk max_stack_load_kg'i asiyor", { actual: loads[i], limit: b.item.max_stack }));
     });
@@ -265,8 +296,8 @@ export function round6(x) {
 const rounded = (o) => (typeof o === 'number' ? round6(o) : Array.isArray(o) ? o.map(rounded) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, x]) => [k, rounded(x)])) : o);
 
 export function evaluate(manifest, plan) {
-  const v = parseVehicle(manifest), lines = parseItems(manifest), [trucks, unplaced] = parsePlan(plan, lines);
-  const violations = [checkR1, checkR2, checkR3, checkR4, checkR5, checkR6].flatMap((c) => c(trucks, unplaced, lines, v));
+  const v = parseVehicle(manifest), lines = parseItems(manifest), [trucks, unplaced] = parsePlan(plan, lines), gap = manifest.clearance_cm === undefined ? 0 : num(manifest, 'clearance_cm', 'manifest', 0);
+  const violations = [checkR1, checkR2, checkR3, checkR4, checkR5, checkR6].flatMap((c) => c(trucks, unplaced, lines, v, gap));
   violations.sort((a, b) => strCmp(a.rule, b.rule) || (a.truck_index === null) - (b.truck_index === null) || (a.truck_index || 0) - (b.truck_index || 0)
     || strCmp(a.check, b.check) || strCmp(a.instance_id || '', b.instance_id || '') || strCmp(a.other_instance_id || '', b.other_instance_id || '') || strCmp(a.message, b.message));
   const cap = v.length_cm * v.width_cm * v.height_cm, volumes = [];

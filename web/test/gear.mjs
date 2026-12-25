@@ -4,7 +4,7 @@ import { csvToManifest } from '../src/engine/csv.js';
 import { evaluate } from '../src/engine/evaluator.js';
 import { analyseAny, judge, kindOf, misfit, rigidAxles, seat, solverView, weigh, weighAt } from '../src/engine/gear.js';
 import { Rng, U, loadProblem, validate } from '../src/engine/solver.js';
-import { OWN_RANGE, VEHICLES, ownVehicle } from '../src/ui/vehicles.js';
+import { OWN_RANGE, VEHICLES, ownVehicle, usualTare } from '../src/ui/vehicles.js';
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m}: ${a} instead of ${b}`), pass = (s) => console.log('PASS  ' + s);
 // A made-up truck with round figures: front axle 100 cm ahead of the front wall, wheelbase 500 cm.
@@ -42,13 +42,15 @@ assert.deepEqual(checks(L({ rear_max: 3499 }), [item()], put(100)), ['rear_max']
 { const s = judge(man(L({ rear_max: 3499 }), [item()]), one(put(100))); assert.equal(s.valid, false); assert.equal(s.total_score, 0); assert.equal(s.violations[0].actual, 3500); assert.deepEqual([s.trucks[0].front_kg, s.trucks[0].rear_kg, 'bogie_kg' in s.trucks[0]], [4500, 3500, false]); }
 assert.ok(checks(L({ rear_max: 3499 }), [item()], put(100, 80, { weight_kg: 1 })).includes('rear_max'), 'the manifest weight counts, not the one the plan claims');
 assert.deepEqual(checks({ ...T, payload_max_kg: 999 }, [item()], put(100)), ['payload']);
-// lateral: 1000 kg, 80 cm off centre. With 7000 kg of truck underneath 80 * 1000 / 8000 = 10.0 cm; an own size has no known truck weight, so the cargo alone counts: 80 cm.
+// lateral: 1000 kg, 80 cm off centre. With 7000 kg of truck underneath 80 * 1000 / 8000 = 10.0 cm; an own size takes the usual empty weight for its payload.
 assert.deepEqual(checks(T, [item()], put(100, 160)), []); near(weighAt([put(100, 160)], 1, T).lateral, 10, 'lateral with empty weight'); assert.deepEqual(checks({ ...T, max_lateral_cg_offset_cm: 9.9 }, [item()], put(100, 160)), ['lateral']); pass('front min, front max, rear max, payload and lateral fire at their exact limit');
 
 // ---- no geometry, no axle figure
 const own = ownVehicle({ l: 700, w: 240, h: 240, kg: 9000 });
 { const s = judge(man(own, [item()]), one(put(100))); assert.equal(s.valid, true); assert.equal(s.axles_checked, false); assert.ok(!/front|rear|drive|bogie|kingpin/.test(JSON.stringify(s)), 'an axle figure leaked: ' + JSON.stringify(s)); assert.deepEqual(weigh([box(1000, 0, 100)], own).axles, []);
-  near(weigh([box(1000, 100, 100), box(500, 400, 100)], own).cg.x, 250, 'centre of gravity'); assert.equal(analyseAny(man(own, [item()]), one(put(100))).margins.tightest.k, 'payload'); assert.deepEqual(checks(own, [item()], put(100, 160)), ['lateral']);
+  // the truck under an own load space weighs something: 1000 kg beside the wall is fine, 3000 kg is not; only a typed 0 brings the cargo-alone reading back
+  assert.equal(usualTare(1200), 2300); assert.ok(usualTare(9000) > usualTare(5000) && usualTare(5000) > 0); assert.equal(ownVehicle({ l: 700, w: 240, h: 240, kg: 9000, tare: 3000 }).gear.tare_kg, 3000); for (const x of [-1, 40001, NaN, '5']) assert.equal(ownVehicle({ l: 700, w: 240, h: 240, kg: 9000, tare: x }), null, 'tare ' + x);
+  near(weigh([box(1000, 100, 100), box(500, 400, 100)], own).cg.x, 250, 'centre of gravity'); assert.equal(analyseAny(man(own, [item()]), one(put(100))).margins.tightest.k, 'payload'); assert.deepEqual(checks(own, [item()], put(100, 160)), []); assert.deepEqual(checks(own, [item({ weight_kg: 3000 })], put(100, 160, { weight_kg: 3000 })), ['lateral']); assert.deepEqual(checks(ownVehicle({ l: 700, w: 240, h: 240, kg: 9000, tare: 0 }), [item()], put(100, 160)), ['lateral']);
   // the other five rules and the payload still bite
   assert.deepEqual(checks(own, [item()], put(650)), ['bounds']); assert.deepEqual(checks(own, [item({ quantity: 2 })], put(100), put(150, 80, { instance_id: 'A#2', load_step: 2 })), ['overlap']); assert.deepEqual(checks(own, [item({ quantity: 2 })], put(100)), ['quantity']);
   assert.ok(checks(own, [item({ quantity: 2, max_stack_load_kg: 5000 })], put(100), put(160, 80, { instance_id: 'A#2', load_step: 2, z: 100 })).includes('support')); assert.deepEqual(checks(own, [item({ quantity: 2, max_stack_load_kg: 999 })], put(100), put(100, 80, { instance_id: 'A#2', load_step: 2, z: 100 })), ['overload']);

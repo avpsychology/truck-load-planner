@@ -11,9 +11,9 @@ export function analyse(manifest, plan) {
     for (const i of t.boxes.map((_, i) => i).sort((i, j) => t.boxes[i].z - t.boxes[j].z)) {
       const b = t.boxes[i], c = t.contacts[i]; layer[i] = 1 + Math.max(0, ...c.map((x) => layer[x[0]]));
       if (c.length) { m.stacked++; m.minSupport = Math.min(m.minSupport, c.reduce((s, x) => s + x[2], 0) / (b.dx * b.dy)); }
-      if (b.item.max_stack > 0) m.maxCrush = Math.max(m.maxCrush, loads[i] / b.item.max_stack);
+      if (b.item.max_stack > 0 && !b.tilted) m.maxCrush = Math.max(m.maxCrush, loads[i] / b.item.max_stack);
       m.stops.add(b.stop); if (b.item.group !== null) groups.add(b.item.group);
-      boxes[b.id] = { layer: layer[i], on: c.map((x) => t.boxes[x[0]].step).sort((x, y) => x - y), load: loads[i], cap: b.item.max_stack, fragile: b.item.fragile, turned: Math.abs(b.dx - b.item.l) > 0.01 };
+      boxes[b.id] = { layer: layer[i], on: c.map((x) => t.boxes[x[0]].step).sort((x, y) => x - y), load: loads[i], cap: b.tilted ? 0 : b.item.max_stack, fragile: b.item.fragile, tilted: b.tilted, turned: !b.tilted && Math.abs(b.dx - b.item.l) > 0.01 };
     }
     m.groups.push([...groups]);
     for (const [k, r] of [['front', a.front / L.front_max], ['drive', a.drive / L.drive_max], ['bogie', a.bogie / L.bogie_max]]) if (r > m.tightest.r) m.tightest = { k, r };

@@ -2,11 +2,19 @@
 // Same algorithm, same integer geometry (1 cm = 1000 units), same splitmix64 streams, same ops-based budget:
 // four logical workers run in lock-step rounds, so a result does not depend on machine speed.
 // Any plan leaving this file is re-checked by validate() here and again by the independent evaluator.js.
+//
+// Beyond the C++ original, all of it switched off for a manifest without the optional fields (see evaluator.js for their meaning):
+//   way      one way a box may stand: { dx, dy, dz, tilt }. A plain box has one, or two when it may turn. Tilted boxes carry nothing.
+//   gap      clearance between boxes. Boxes and load space are both widened by it, so "no overlap" already means "gap kept"; contact is measured on the real boxes.
+//   obstacle fixed block on the floor. The builder starts with it in place; every later move is checked against it.
+
+import { Walls } from './walls.js';
 
 export const U = 1000;
 export const WORKERS = 4;
 const OPS_PER_MS = 220000;
 const SR = 10; // search rounds
+const STREAM = 4; // which random numbers are used; any value works, this one was quick on the hard loads of the test set
 
 // ---------------------------------------------------------------- rng: splitmix64 on two 32-bit halves
 let mh = 0, ml = 0;
@@ -57,11 +65,14 @@ export function loadProblem(m) {
     fmin: d(l, 'front_min', 5200), fmax: d(l, 'front_max', 7500), dmax: d(l, 'drive_max', 11500), bmax: d(l, 'bogie_max', 24000),
     latMax: d(v, 'max_lateral_cg_offset_cm', 12),
   };
+  w.tops = m.items.some((e) => e.fragile || e.max_stack_load_kg < e.weight_kg) && m.items.some((e) => !e.fragile && e.max_stack_load_kg >= e.weight_kg);
+  const g = w.gap = toU(m.clearance_cm || 0), D = v.door_cm; if (g) { w.L += g; w.W += g; w.kp += g / U / 2; w.rb += g / U / 2; w.tareCg += g / U / 2; }
+  w.obs = (v.obstacles_cm || []).map((o) => ({ x1: toU(o.x0) + g, x2: toU(o.x1), y1: toU(o.y0) + g, y2: toU(o.y1), z1: 0, z2: toU(o.h) }));
   w.vol = w.L / U * w.W / U * w.H / U / 1e6; w.span = w.rb - w.kp;
   w.tareB = w.tare * (w.tareCg - w.kp) / w.span; w.tareK = w.tare - w.tareB;
-  const groups = new Map(), t = [];
+  const groups = new Map(), t = [], codes = new Map();
   for (const e of m.items) {
-    const x = { sku: e.sku, l: toU(e.length_cm), w: toU(e.width_cm), h: toU(e.height_cm), qty: e.quantity, stop: e.stop, group: -1,
+    const x = { sku: e.sku, l: toU(e.length_cm) + g, w: toU(e.width_cm) + g, h: toU(e.height_cm), qty: e.quantity, stop: e.stop, group: -1,
       kg: e.weight_kg, cap: e.fragile ? 0 : e.max_stack_load_kg, rot: e.rotatable_xy, frag: e.fragile };
     x.vol = x.l / U * x.w / U * x.h / U / 1e6;
     if (e.incompatible_group != null) {
@@ -69,10 +80,22 @@ export function loadProblem(m) {
       x.group = groups.get(e.incompatible_group);
     }
     x.nzCap = x.frag ? 1 : 1 + Math.trunc(Math.min(1000, (x.cap + 1e-7) / Math.max(x.kg, 1e-6)));
+    if (!codes.has(e.sku)) codes.set(e.sku, codes.size); x.code = codes.get(e.sku); x.own = !!e.stack_same_sku_only;
+    x.ways = waysOf(x, w, g, D, !!e.tiltable); x.lies = x.ways.every((q) => q.tilt); if (x.ways.some((q) => q.tilt) && !x.lies) w.tilts = true;
     if (x.qty > 0) t.push(x);
   }
   return { id: m.scenario_id, v: w, t, ngroups: groups.size, stops: [...new Set(t.map((x) => x.stop))].sort((a, b) => b - a) };
 }
+/** Every way this box may stand, upright first. Tilted ways exist only for lines that allow them, and only when they pass the door and fit inside. */
+function waysOf(t, v, g, D, tilt) {
+  const up = [[t.l, t.w, t.h]]; if (t.rot && t.l !== t.w) up.push([t.w, t.l, t.h]);
+  const ways = up.map(([dx, dy, dz]) => ({ dx, dy, dz, tilt: false })); if (!tilt) return ways;
+  const pass = (dx, dy, dz) => dx <= v.L && dy <= v.W && dz <= v.H && (!D || (dz <= toU(D.h) && (t.rot ? Math.min(dx, dy) : dy) - g <= toU(D.w)));
+  const out = ways.filter((q) => pass(q.dx, q.dy, q.dz)), l = t.l - g, w = t.w - g, side = [[l + g, t.h + g, w], [t.h + g, w + g, l]]; if (t.rot) side.push([t.h + g, l + g, w], [w + g, t.h + g, l]);
+  for (const [dx, dy, dz] of side) if (dz !== t.h && pass(dx, dy, dz) && !out.some((q) => q.dx === dx && q.dy === dy && q.dz === dz)) out.push({ dx, dy, dz, tilt: true });
+  return out.length ? out : ways;
+}
+const wayOf = (t, b) => t.ways.find((q) => q.dx === b.dx && q.dy === b.dy && q.dz === b.dz);
 const lateral = (v, moment, wt) => moment / (wt + v.tare); // tare included, tare CG at W/2
 const ov = (a1, a2, b1, b2) => (a2 < b2 ? a2 : b2) - (a1 > b1 ? a1 : b1);
 
@@ -80,7 +103,7 @@ function lowerBound(p) {
   let V = 0, K = 0, tall = 0; const gv = new Array(p.ngroups).fill(0), gk = gv.slice();
   for (const t of p.t) {
     V += t.qty * t.vol; K += t.qty * t.kg;
-    if (2 * t.h > p.v.H) tall += t.qty * t.l * t.w;
+    if (t.ways.every((q) => 2 * q.dz > p.v.H)) tall += t.qty * Math.min(...t.ways.map((q) => q.dx * q.dy));
     if (t.group >= 0) { gv[t.group] += t.qty * t.vol; gk[t.group] += t.qty * t.kg; }
   }
   let g = 0; for (let i = 0; i < p.ngroups; i++) g += Math.ceil(Math.max(gv[i] / p.v.vol, gk[i] / p.v.payload) - 1e-9);
@@ -128,13 +151,17 @@ function lifoOk(p, a) {
   return eachPair(p.v, a, false, ok) && (a.length <= GRID_MIN || eachPair(p.v, a, true, ok));
 }
 
+/** Does this box stand in one of the fixed blocks? Works for boxes (x, dx) of a plan. */
+const hits = (obs, b, sx = 0, sy = 0) => { for (const o of obs) if (b.z < o.z2 && b.x + sx < o.x2 && b.x + sx + b.dx > o.x1 && b.y + sy < o.y2 && b.y + sy + b.dy > o.y1) return true; return false; };
+
 /** Full re-check, independent of the builder. '' = valid. */
 export function validate(p, a) {
-  const v = p.v, n = a.length; let g = -1;
-  for (const b of a) {
-    const t = p.t[b.t];
+  const v = p.v, n = a.length, gap = v.gap; let g = -1; const lying = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const b = a[i], t = p.t[b.t], q = wayOf(t, b);
     if (b.x < 0 || b.y < 0 || b.z < 0 || b.x + b.dx > v.L || b.y + b.dy > v.W || b.z + b.dz > v.H) return 'bounds';
-    if (b.dz !== t.h || !((b.dx === t.l && b.dy === t.w) || (t.rot && b.dx === t.w && b.dy === t.l))) return 'orientation';
+    if (!q) return 'orientation'; lying[i] = q.tilt ? 1 : 0;
+    if (hits(v.obs, b)) return 'obstacle';
     if (t.group >= 0) { if (g >= 0 && g !== t.group) return 'group'; g = t.group; }
   }
   const low = [], nxt = [], area = [], head = new Int32Array(n).fill(-1);
@@ -142,24 +169,24 @@ export function validate(p, a) {
   if (!eachPair(v, a, true, (i, j) => {
     const b = a[i], c = a[j], ox = ov(b.x, b.x + b.dx, c.x, c.x + c.dx); if (ox <= 0) return true;
     const oy = ov(b.y, b.y + b.dy, c.y, c.y + c.dy); if (oy <= 0) return true;
-    if (ov(b.z, b.z + b.dz, c.z, c.z + c.dz) > 0) return false;
-    if (c.z + c.dz === b.z) add(i, j, ox * oy); else if (b.z + b.dz === c.z) add(j, i, ox * oy);
+    if (ov(b.z, b.z + b.dz, c.z, c.z + c.dz) > 0) return false; if (ox <= gap || oy <= gap) return true;
+    if (c.z + c.dz === b.z) add(i, j, (ox - gap) * (oy - gap)); else if (b.z + b.dz === c.z) add(j, i, (ox - gap) * (oy - gap));
     return true;
   })) return 'overlap';
   const load = new Float64Array(n), ord = Array.from({ length: n }, (_, i) => i).sort((i, j) => a[j].z - a[i].z || i - j);
   for (const i of ord) {
     const b = a[i];
-    if (load[i] > p.t[b.t].cap + 1e-6) return 'crush';
+    if (load[i] > (lying[i] ? 0 : p.t[b.t].cap) + 1e-6) return 'crush';
     if (b.z === 0) continue;
     let tot = 0, x1 = 1 << 30, x2 = 0, y1 = 1 << 30, y2 = 0;
     for (let k = head[i]; k >= 0; k = nxt[k]) {
-      const c = a[low[k]]; if (p.t[c.t].frag) return 'fragile';
+      const c = a[low[k]], under = p.t[c.t]; if (under.frag || lying[low[k]]) return 'fragile'; if (under.own && under.code !== p.t[b.t].code) return 'own';
       tot += area[k];
       x1 = Math.min(x1, Math.max(b.x, c.x)); x2 = Math.max(x2, Math.min(b.x + b.dx, c.x + c.dx));
       y1 = Math.min(y1, Math.max(b.y, c.y)); y2 = Math.max(y2, Math.min(b.y + b.dy, c.y + c.dy));
     }
-    if (tot < 0.75 * b.dx * b.dy) return 'support';
-    if (2 * b.x + b.dx < 2 * x1 || 2 * b.x + b.dx > 2 * x2 || 2 * b.y + b.dy < 2 * y1 || 2 * b.y + b.dy > 2 * y2) return 'cg';
+    if (tot < 0.75 * (b.dx - gap) * (b.dy - gap)) return 'support';
+    if (2 * b.x + b.dx < 2 * x1 + gap || 2 * b.x + b.dx > 2 * x2 - gap || 2 * b.y + b.dy < 2 * y1 + gap || 2 * b.y + b.dy > 2 * y2 - gap) return 'cg';
     for (let k = head[i]; k >= 0; k = nxt[k]) load[low[k]] += (load[i] + p.t[b.t].kg) * area[k] / tot;
   }
   const x = axle(p, a);
@@ -169,7 +196,7 @@ export function validate(p, a) {
 }
 
 // ---------------------------------------------------------------- builder: candidate points + same-SKU blocks
-const newParam = () => ({ zw: 0.05, yw: 0.01, ea: 2, eb: 0.3, front: 0, capw: 0.3, lcap: 1300 * U / 10, side: 0, group: -1, bias: null, quota: null });
+const newParam = () => ({ zw: 0.05, yw: 0.01, ea: 2, eb: 0.3, front: 0, capw: 0.3, lcap: 1300 * U / 10, side: 0, tilt: false, flat: 0, group: -1, bias: null, quota: null });
 const cloneParam = (q) => ({ ...q, bias: q.bias && q.bias.slice(), quota: q.quota && q.quota.slice() });
 
 class Builder {
@@ -183,8 +210,12 @@ class Builder {
     this.lcap = p.t.map((t) => Math.log(Math.min(1, (t.cap + 20) / 1500)));
     this.lbias = new Float64Array(p.t.length);
     this.stamp = 0; this.table(1 << 13);
-    this.pts = []; this.dorm = [];
+    this.pts = []; this.dorm = []; this.reached = new Map();
+    this.room(256); this.cands(4096); // blocks and candidates as columns of numbers: the inner loops read nothing else and leave nothing to collect
   }
+  room(n) { const g = (a) => { const b = new Int32Array(n); if (a) b.set(a); return b; }; this.X1 = g(this.X1); this.X2 = g(this.X2); this.Y1 = g(this.Y1); this.Y2 = g(this.Y2); this.Z1 = g(this.Z1); this.Z2 = g(this.Z2); }
+  cands(n) { const g = (a, T) => { const b = new T(n); if (a) b.set(a); return b; }; this.cS = g(this.cS, Float64Array); for (const k of ['cT', 'cW', 'cX', 'cY', 'cZ', 'cI']) this[k] = g(this[k], Int32Array); }
+  keepBlock(c) { const i = this.blk.length; if (i >= this.X1.length) this.room(i * 2); this.X1[i] = c.x1; this.X2[i] = c.x2; this.Y1[i] = c.y1; this.Y2[i] = c.y2; this.Z1[i] = c.z1; this.Z2[i] = c.z2; this.blk.push(c); }
   table(n) {
     this.hx = new Int32Array(n); this.hy = new Int32Array(n); this.hz = new Int32Array(n);
     this.hst = new Uint8Array(n); this.hs = new Uint32Array(n); this.used = 0;
@@ -220,10 +251,11 @@ class Builder {
     this.reach();
     for (let i = 0; i < rem.length; i++) this.lbias[i] = Math.log(q.bias[i]);
     this.addPt(0, 0, 0, false); this.addPt(0, p.v.W, 0, true);
+    for (const o of p.v.obs) { const c = { ...o, t: -1, stop: NaN, dx: o.x2 - o.x1, dy: o.y2 - o.y1, nx: 1, ny: 1, nz: 1, first: -1, frag: true }; this.keepBlock(c); this.addPoints(c); } // NaN: no stop order against a wheel arch
     if (keep) {
       const k = keep.slice().sort((a, b) => a.z - b.z || a.x - b.x || a.y - b.y);
       let mx = 1 << 30; for (const b of k) if (b.x < mx) mx = b.x;
-      for (const b of k) if (b.x - mx + b.dx <= keepX && rem[b.t] > 0) this.tryPlace(b.x - mx, b.y, b.z, b.dx, b.dy, b.t, 1, 1, 1);
+      for (const b of k) if (b.x - mx + b.dx <= keepX && rem[b.t] > 0) this.tryPlace(b.x - mx, b.y, b.z, wayOf(p.t[b.t], b), b.t, b.nx || 1, b.ny || 1, 1);
     }
     for (const s of p.stops) {
       this.types = []; for (let i = 0; i < rem.length; i++) if (rem[i] > 0 && p.t[i].stop === s) this.types.push(i);
@@ -231,29 +263,30 @@ class Builder {
       for (const a of this.dorm) { this.hst[this.slot(a.x, a.y, a.z, a.right)] = 1; this.pts.push(a); }
       this.dorm.length = 0;
       while (this.step()) if (this.clk.over()) break;
-      if (this.clk.hit && this.blk.length) break;
+      if (this.clk.hit && this.blk.length > p.v.obs.length) break;
     }
     const r = [];
     for (const b of this.blk) {
-      const dz = p.t[b.t].h;
+      const dz = b.dz; if (b.t < 0) continue;
       for (let k = 0; k < b.nz; k++) for (let j = 0; j < b.ny; j++) for (let i = 0; i < b.nx; i++) r.push({ x: b.x1 + i * b.dx, y: b.y1 + j * b.dy, z: b.z1 + k * dz, dx: b.dx, dy: b.dy, dz, t: b.t });
     }
     return r;
   }
 
   reach() { // subset-sum reachability per cm: how much of a gap can still be filled
-    const { rem, p } = this;
+    const { rem, p } = this; let key = ''; for (let i = 0; i < rem.length; i++) key += rem[i] > 0 ? '1' : '0';
+    const seen = this.reached.get(key); if (seen) { this.ry = seen.ry; this.rz = seen.rz; this.ops += seen.ops; return; } const was = this.ops; this.ry = new Int32Array(this.ry.length); this.rz = new Int32Array(this.rz.length);
     const dp = (r, z) => {
       const s = new Set();
       for (let i = 0; i < rem.length; i++) if (rem[i] > 0) {
         const t = p.t[i];
-        if (z) s.add((t.h + U - 1) / U | 0); else { s.add((t.w + U - 1) / U | 0); if (t.rot) s.add((t.l + U - 1) / U | 0); }
+        for (const q of t.ways) s.add(((z ? q.dz : q.dy) + U - 1) / U | 0);
       }
       const ds = [...s].sort((a, b) => a - b); r.fill(0);
       for (let c = 1; c < r.length; c++) { let m = r[c - 1]; for (const d of ds) { if (d > c) break; const x = r[c - d] + d; if (x > m) m = x; } r[c] = m; }
       this.ops += r.length * ds.length;
     };
-    dp(this.ry, false); dp(this.rz, true);
+    dp(this.ry, false); dp(this.rz, true); if (this.reached.size > 400) this.reached.clear(); this.reached.set(key, { ry: this.ry, rz: this.rz, ops: this.ops - was });
   }
 
   push(box, w) {
@@ -264,23 +297,23 @@ class Builder {
     return true;
   }
 
-  tryPlace(x, y, z, dx, dy, ti, nx, ny, nz) {
-    const p = this.p, v = p.v, t = p.t[ti], blk = this.blk;
-    const x2 = x + nx * dx, y2 = y + ny * dy, z2 = z + nz * t.h, stop = t.stop;
+  tryPlace(x, y, z, { dx, dy, dz, tilt }, ti, nx, ny, nz) {
+    const p = this.p, v = p.v, t = p.t[ti], blk = this.blk, gap = v.gap, most = tilt ? 0 : t.cap;
+    const x2 = x + nx * dx, y2 = y + ny * dy, z2 = z + nz * dz, stop = t.stop;
     if (x < 0 || y < 0 || z < 0 || x2 > v.L || y2 > v.W || z2 > v.H) return false;
     const n = nx * ny * nz;
     if (n > this.rem[ti] || this.weight + n * t.kg > v.payload + 1e-9) return false;
-    let contact = 0; const on = [];
+    let contact = 0; const on = [], { X1: bx1, X2: bx2, Y1: by1, Y2: by2, Z1: bz1, Z2: bz2 } = this;
     this.ops += blk.length * 2 + 20;
-    for (let i = 0; i < blk.length; i++) {
-      const b = blk[i], oy = ov(y, y2, b.y1, b.y2); if (oy <= 0) continue;
-      const ox = ov(x, x2, b.x1, b.x2), oz = ov(z, z2, b.z1, b.z2);
+    for (let i = 0, nb = blk.length; i < nb; i++) {
+      const oy = (y2 < by2[i] ? y2 : by2[i]) - (y > by1[i] ? y : by1[i]); if (oy <= 0) continue;
+      const ox = ov(x, x2, bx1[i], bx2[i]), oz = ov(z, z2, bz1[i], bz2[i]); if (ox <= 0 && oz <= 0) continue; const b = blk[i];
       if (ox > 0) {
         if (oz > 0) return false;
         if (b.z1 >= z2) { if (b.z1 === z2 || b.stop > stop) return false; }
         else {
           if (stop > b.stop) return false;
-          if (b.z2 === z) { if (b.frag) return false; contact += ox * oy; on.push(b); }
+          if (b.z2 === z && b.t >= 0) { if (b.frag || (b.own && b.code !== t.code)) return false; contact += ox * oy; on.push(b); }
         }
       } else if (oz > 0) { if (b.x1 >= x2 ? b.stop > stop : stop > b.stop) return false; }
     }
@@ -290,7 +323,7 @@ class Builder {
     this.undo = []; let ok = true;
     for (let k = 0; k < nz && ok; k++) for (let j = 0; j < ny && ok; j++) for (let i = 0; i < nx && ok; i++) {
       const id = load.length;
-      load.push((nz - 1 - k) * t.kg); cap.push(t.cap); ss.push(si.length); sc.push(0);
+      load.push((nz - 1 - k) * t.kg); cap.push(most); ss.push(si.length); sc.push(0);
       if (load[id] > cap[id] + 1e-7) { ok = false; break; }
       if (k > 0) { si.push(id - nx * ny); sw.push(1); sc[id] = 1; continue; }
       if (z === 0) continue;
@@ -299,16 +332,18 @@ class Builder {
       for (const b of on) {
         const ax1 = Math.max(bx, b.x1), ax2 = Math.min(bx + dx, b.x2), ay1 = Math.max(by, b.y1), ay2 = Math.min(by + dy, b.y2);
         if (ax1 >= ax2 || ay1 >= ay2) continue;
-        const top = b.first + (b.nz - 1) * b.nx * b.ny;
+        const top = b.first + (b.nz - 1) * b.nx * b.ny; let real = !gap;
         for (let jj = (ay1 - b.y1) / b.dy | 0, je = (ay2 - 1 - b.y1) / b.dy | 0; jj <= je; jj++)
           for (let ii = (ax1 - b.x1) / b.dx | 0, ie = (ax2 - 1 - b.x1) / b.dx | 0; ii <= ie; ii++) {
-            const ar = ov(ax1, ax2, b.x1 + ii * b.dx, b.x1 + (ii + 1) * b.dx) * ov(ay1, ay2, b.y1 + jj * b.dy, b.y1 + (jj + 1) * b.dy);
+            const cx = b.x1 + ii * b.dx, cy = b.y1 + jj * b.dy, wx = ov(ax1, ax2, cx, cx + b.dx) - gap, wy = ov(ay1, ay2, cy, cy + b.dy) - gap; if (gap && (wx <= 0 || wy <= 0)) continue;
+            const ar = wx * wy;
             si.push(top + jj * b.nx + ii); sw.push(ar); tot += ar;
+            if (gap) { X1 = Math.min(X1, Math.max(ax1, cx) + gap / 2); X2 = Math.max(X2, Math.min(ax2, cx + b.dx) - gap / 2); Y1 = Math.min(Y1, Math.max(ay1, cy) + gap / 2); Y2 = Math.max(Y2, Math.min(ay2, cy + b.dy) - gap / 2); }
           }
-        X1 = Math.min(X1, ax1); X2 = Math.max(X2, ax2); Y1 = Math.min(Y1, ay1); Y2 = Math.max(Y2, ay2);
+        if (real) { X1 = Math.min(X1, ax1); X2 = Math.max(X2, ax2); Y1 = Math.min(Y1, ay1); Y2 = Math.max(Y2, ay2); }
       }
       const nc = si.length - c0; this.ops += nc * 8 + 20;
-      if (tot < 0.7501 * dx * dy || 2 * bx + dx < 2 * X1 || 2 * bx + dx > 2 * X2 || 2 * by + dy < 2 * Y1 || 2 * by + dy > 2 * Y2) { ok = false; break; }
+      if (tot < 0.7501 * (dx - gap) * (dy - gap) || 2 * bx + dx < 2 * X1 || 2 * bx + dx > 2 * X2 || 2 * by + dy < 2 * Y1 || 2 * by + dy > 2 * Y2) { ok = false; break; }
       for (let s = c0; s < c0 + nc; s++) sw[s] /= tot;
       sc[id] = nc;
       for (let s = c0; s < c0 + nc && ok; s++) ok = this.push(si[s], colKg * sw[s]);
@@ -319,8 +354,8 @@ class Builder {
       return false;
     }
     this.rem[ti] -= n; this.weight += n * t.kg;
-    const c = { x1: x, y1: y, z1: z, x2, y2, z2, t: ti, stop, dx, dy, nx, ny, nz, first: boxMark, frag: t.frag };
-    blk.push(c); this.addPoints(c);
+    const c = { x1: x, y1: y, z1: z, x2, y2, z2, t: ti, stop, dx, dy, dz, nx, ny, nz, first: boxMark, frag: t.frag || tilt, own: t.own, code: t.code };
+    this.keepBlock(c); this.addPoints(c);
     return true;
   }
 
@@ -339,20 +374,20 @@ class Builder {
   }
   drop(x, y, z, right) {
     let r = 0; const yy = right ? y - 1 : y;
-    for (const b of this.blk) if (b.x1 <= x && x < b.x2 && b.y1 <= yy && yy < b.y2 && b.z2 <= z && b.z2 > r) r = b.z2;
+    const { X1, X2, Y1, Y2, Z2 } = this; for (let i = 0, n = this.blk.length; i < n; i++) if (Z2[i] > r && Z2[i] <= z && X1[i] <= x && x < X2[i] && Y1[i] <= yy && yy < Y2[i]) r = Z2[i];
     return r;
   }
   slideX(x, y, z, right) {
     let r = 0; const yy = right ? y - 1 : y;
-    for (const b of this.blk) if (b.x2 <= x && b.y1 <= yy && yy < b.y2 && b.z1 <= z && z < b.z2 && b.x2 > r) r = b.x2;
+    const { X2, Y1, Y2, Z1, Z2 } = this; for (let i = 0, n = this.blk.length; i < n; i++) if (X2[i] > r && X2[i] <= x && Y1[i] <= yy && yy < Y2[i] && Z1[i] <= z && z < Z2[i]) r = X2[i];
     return r;
   }
   slideY(x, y, z, right) {
-    let r = right ? this.p.v.W : 0;
-    for (const b of this.blk) {
-      if (b.x1 > x || x >= b.x2 || b.z1 > z || z >= b.z2) continue;
-      if (!right && b.y2 <= y && b.y2 > r) r = b.y2;
-      if (right && b.y1 >= y && b.y1 < r) r = b.y1;
+    let r = right ? this.p.v.W : 0; const { X1, X2, Y1, Y2, Z1, Z2 } = this;
+    for (let i = 0, n = this.blk.length; i < n; i++) {
+      if (X1[i] > x || x >= X2[i] || Z1[i] > z || z >= Z2[i]) continue;
+      if (!right && Y2[i] <= y && Y2[i] > r) r = Y2[i];
+      if (right && Y1[i] >= y && Y1[i] < r) r = Y1[i];
     }
     return r;
   }
@@ -389,60 +424,80 @@ class Builder {
     const retire = (st) => { this.hst[this.slot(ax, ay, az, right)] = st; if (st === 2) this.dorm.push(a); pts[bi] = pts[pts.length - 1]; pts.pop(); };
     const yy = right ? ay - 1 : ay; let rx = v.L - ax, ry = right ? ay : v.W - ay, rz = v.H - az;
     this.ops += blk.length * 3 + this.types.length * 5;
-    for (let i = 0; i < blk.length; i++) {
-      const b = blk[i], ix = b.x1 <= ax && ax < b.x2, iy = b.y1 <= yy && yy < b.y2, iz = b.z1 <= az && az < b.z2;
+    const { X1, X2, Y1, Y2, Z1, Z2 } = this;
+    for (let i = 0, nb = blk.length; i < nb; i++) {
+      const ix = X1[i] <= ax && ax < X2[i], iy = Y1[i] <= yy && yy < Y2[i]; if (!ix && !iy) continue; const iz = Z1[i] <= az && az < Z2[i];
       if (ix && iy && iz) { retire(3); return true; }
-      if (iy && iz && b.x1 > ax) rx = Math.min(rx, b.x1 - ax);
-      if (ix && iy && b.z1 > az) rz = Math.min(rz, b.z1 - az);
-      if (ix && iz) { if (!right && b.y1 > ay) ry = Math.min(ry, b.y1 - ay); if (right && b.y2 < ay) ry = Math.min(ry, ay - b.y2); }
+      if (iy && iz && X1[i] > ax) rx = Math.min(rx, X1[i] - ax);
+      if (ix && iy && Z1[i] > az) rz = Math.min(rz, Z1[i] - az);
+      if (ix && iz) { if (!right && Y1[i] > ay) ry = Math.min(ry, Y1[i] - ay); if (right && Y2[i] < ay) ry = Math.min(ry, ay - Y2[i]); }
     }
-    const cs = [], xr = 1 - 2 * ax / v.L, left = v.payload - this.weight;
-    const lg = (x) => ln[(x + 500) / U | 0], lnN = (n) => (n < ln.length ? ln[n] : Math.log(n));
+    const xr = 1 - 2 * ax / v.L, left = v.payload - this.weight, ea = q.ea, eb = q.eb; let n = 0;
+    const lg = (x) => ln[(x + 500) / U | 0], lnN = (k) => (k < ln.length ? ln[k] : Math.log(k));
     for (const ti of this.types) {
       const t = p.t[ti];
-      if (rem[ti] <= 0 || t.h > rz || t.kg > left + 1e-9) continue;
+      if (rem[ti] <= 0 || t.kg > left + 1e-9) continue;
       const maxN = Math.trunc(Math.min(rem[ti], (left + 1e-9) / Math.max(t.kg, 1e-9)));
       let base = this.lbias[ti] + q.front * xr * this.ldens[ti] + q.eb * this.lvol[ti];
       if (az === 0) base += q.capw * this.lcap[ti];
-      for (let o = 0; o < (t.rot && t.l !== t.w ? 2 : 1); o++) {
-        const dx = o ? t.w : t.l, dy = o ? t.l : t.w;
-        if (dx > rx || dy > ry) continue;
-        const nzM = Math.min(rz / t.h | 0, t.nzCap, maxN);
+      for (let wi = 0; wi < t.ways.length; wi++) {
+        const { dx, dy, dz, tilt } = t.ways[wi]; if (tilt && !t.lies && !q.tilt) continue; // laid down only when it must be, or when this attempt tries it
+        if (dx > rx || dy > ry || dz > rz) continue;
+        const most = tilt ? 1 : t.nzCap, nzM = Math.min(rz / dz | 0, most, maxN);
         for (let nz = nzM; nz >= 1; nz = (nz > nzM - 2 && nz > 1) ? nz - 1 : (nz > 1 ? 1 : 0)) {
-          const uz = nz * t.h, lz = rz - uz, closed = t.frag || nz === t.nzCap;
+          const uz = nz * dz, lz = rz - uz, closed = t.frag || nz === most;
           const hz = closed ? rz : uz + (lz - Math.min(lz, rz_[lz / U | 0] * U));
-          const bz = base + q.ea * (lg(uz) - lg(hz)) + q.eb * lnN(nz), nyM = Math.min(ry / dy | 0, maxN / nz | 0);
+          const bz = base + ea * (lg(uz) - lg(hz)) + (eb - q.flat) * lnN(nz), nyM = Math.min(ry / dy | 0, maxN / nz | 0);
           for (let ny = nyM; ny >= 1; ny--) {
             if (nyM - ny > 5 && ny > 1) continue;
             const uy = ny * dy, ly = ry - uy, hy = uy + (ly - Math.min(ly, ry_[ly / U | 0] * U));
-            const by = bz + q.ea * (lg(uy) - lg(hy)) + q.eb * lnN(ny);
+            const by = bz + ea * (lg(uy) - lg(hy)) + eb * lnN(ny);
             const nxM = Math.min(rx / dx | 0, (maxN / nz | 0) / ny | 0, Math.max(1, q.lcap / dx | 0));
             for (let nx = 1; nx <= nxM; nx++) {
-              if (nx > 4 && nx < nxM) continue;
-              this.ops += 25; cs.push({ sc: by + q.eb * lnN(nx), t: ti, dx, dy, nx, ny, nz });
+              if (nx > 4 && nx < nxM) nx = nxM; // one to four deep, or as deep as it goes
+              if (n >= this.cS.length) this.cands(n * 2);
+              this.cS[n] = by + eb * lnN(nx); this.cT[n] = ti; this.cW[n] = wi; this.cX[n] = nx; this.cY[n] = ny; this.cZ[n] = nz; n++;
             }
           }
         }
       }
     }
-    const cmp = (a, b) => b.sc - a.sc || a.t - b.t || a.dx - b.dx || a.nx - b.nx || b.ny - a.ny || b.nz - a.nz;
-    const n = cs.length;
+    this.ops += 25 * n; const { cS, cT, cW, cX, cY, cZ } = this, way = (i) => p.t[cT[i]].ways[cW[i]];
+    const cmp = (a, b) => { const d = cS[b] - cS[a] || cT[a] - cT[b]; if (d) return d; const A = way(a), B = way(b); return A.dx - B.dx || cX[a] - cX[b] || cY[b] - cY[a] || cZ[b] - cZ[a] || A.dy - B.dy || A.dz - B.dz; };
+    const at = this.cI; for (let i = 0; i < n; i++) at[i] = i; let rest = null; // the first six by looking through all, the others sorted once
     for (let i = 0; i < n && i < 60; i++) {
-      if (i < 6) { let m = i; for (let j = i + 1; j < n; j++) if (cmp(cs[j], cs[m]) < 0) m = j; if (m !== i) { const s = cs[i]; cs[i] = cs[m]; cs[m] = s; } }
-      else if (i === 6) { const r = cs.slice(6).sort(cmp); for (let j = 0; j < r.length; j++) cs[6 + j] = r[j]; }
-      const c = cs[i];
-      if (this.tryPlace(ax, right ? ay - c.ny * c.dy : ay, az, c.dx, c.dy, c.t, c.nx, c.ny, c.nz)) return true;
+      if (i < 6) { let m = i, top = cS[at[i]]; for (let j = i + 1; j < n; j++) { const x = cS[at[j]]; if (x > top || (x === top && cmp(at[j], at[m]) < 0)) { m = j; top = x; } } if (m !== i) { const h = at[i]; at[i] = at[m]; at[m] = h; } }
+      else if (i === 6) rest = at.slice(6, n).sort(cmp);
+      const c = i < 6 ? at[i] : rest[i - 6], w = way(c);
+      if (this.tryPlace(ax, right ? ay - cY[c] * w.dy : ay, az, w, cT[c], cX[c], cY[c], cZ[c])) return true;
     }
     retire(2); return true;
   }
 }
 
 // ---------------------------------------------------------------- balancer: order / mirror / shift X slabs, then polish
+const MARGIN = 0.5; // kg kept to every axle limit
+const EASE = 200; // kg of kingpin load: closer than this to a limit on the way is legal, but a plan with more room is preferred
+/** Kingpin load that cargo of this weight must put down so that every axle stays inside its limits. */
+const kingpinLow = (v, wt) => Math.max((v.fmin + MARGIN * v.ratio - v.fe) / v.ratio - v.tareK, wt + v.tareB - v.bmax + MARGIN);
+const kingpinHigh = (v) => Math.min((v.fmax - MARGIN * v.ratio - v.fe) / v.ratio - v.tareK, (v.dmax - MARGIN - v.de) / (1 - v.ratio) - v.tareK);
+/** On the way: legs are [weight, centre of gravity from the front wall] of what is left after each stop but the last. An axle over its limit there never costs a box or a
+ *  vehicle (the six rules judge the departing truck), but the plan is graded worse by it, so the search moves away from it. Stays below the 100 of a broken rule. */
+function legPenalty(p, legs, s = 0) {
+  const v = p.v, hi = kingpinHigh(v); let r = 0;
+  for (const [w, c] of legs) if (w > 0) { const K = w * (v.rb - c - s) / v.span, x = Math.max(kingpinLow(v, w) - K, K - hi); if (x > 0) r += 1 + x / 100; else if (x > -EASE) r += .3 * (1 + x / EASE); }
+  return Math.min(60, r);
+}
+function legsOf(p, a) {
+  if (p.stops.length < 2) return [];
+  const here = p.stops.filter((s) => a.some((b) => p.t[b.t].stop === s)); // last stop first
+  return here.slice(0, -1).map((s) => { let w = 0, m = 0; for (const b of a) { const t = p.t[b.t]; if (t.stop >= s) { w += t.kg; m += t.kg * (b.x + b.dx * .5) / U; } } return [w, w > 0 ? m / w : 0]; });
+}
+const SHORT = .25, lengthOf = (p, a) => { if (p.stops.length > 1 || !a.length) return 0; let lo = p.v.L, hi = 0; for (const b of a) { if (b.x < lo) lo = b.x; if (b.x + b.dx > hi) hi = b.x + b.dx; } return (hi - lo) / p.v.L; }; // only for one destination: with several, the length decides nothing
+export const routePenalty = (p, a) => legPenalty(p, legsOf(p, a));
 function balanceScore(p, wt, cgx, lat) { // lower is better, >= 100 breaks a hard limit
   if (wt <= 0) return 0;
-  const v = p.v, m = 0.5;
-  const lo = Math.max((v.fmin + m * v.ratio - v.fe) / v.ratio - v.tareK, wt + v.tareB - v.bmax + m);
-  const hi = Math.min((v.fmax - m * v.ratio - v.fe) / v.ratio - v.tareK, (v.dmax - m - v.de) / (1 - v.ratio) - v.tareK);
+  const v = p.v, lo = kingpinLow(v, wt), hi = kingpinHigh(v);
   const K = wt * (v.rb - cgx) / v.span;
   const viol = Math.max(0, Math.max(lo - K, K - hi)) / 1000 + Math.max(0, Math.abs(lat) - (v.latMax - 0.01));
   if (viol > 0) return 100 + viol;
@@ -453,19 +508,44 @@ function balanceScore(p, wt, cgx, lat) { // lower is better, >= 100 breaks a har
 
 class Balancer {
   constructor(p) { this.p = p; this.ops = 0; }
-  shiftScore(wt, cg0, len) {
-    const f = (s) => balanceScore(this.p, wt, cg0 + s, 0);
-    let a = 0, b = (this.p.v.L - len) / U | 0;
+  shiftScore(wt, cg0, len, legs) {
+    const v = this.p.v; let a = 0, b = (v.L - len) / U | 0, f = (s) => balanceScore(this.p, wt, cg0 + s, 0);
+    if (legs.length) { // shifts that keep every leg legal form one interval: stay in it if there is one, else come as close as possible
+      let lo = a, hi = b; const top = kingpinHigh(v);
+      for (const [w, c] of legs) if (w > 0) { lo = Math.max(lo, Math.ceil(v.rb - c - top * v.span / w)); hi = Math.min(hi, Math.floor(v.rb - c - kingpinLow(v, w) * v.span / w)); }
+      if (lo <= hi) { a = lo; b = hi; } else { const g = f; f = (s) => g(s) + legPenalty(this.p, legs, s); }
+    }
     while (b - a > 2) { const d = (b - a) / 3 | 0, m1 = a + d, m2 = b - d; if (f(m1) <= f(m2)) b = m2; else a = m1; }
     let r = 1e300; for (let s = a; s <= b; s++) { const x = f(s); if (x < r - 1e-12) { r = x; this.sh = s; } }
     return r;
   }
+  /** With fixed blocks on the floor the usual reshuffle is tried first; if anything would stand in a block, the load keeps its order and only moves as a whole. */
   arrange(a) {
+    const obs = this.p.v.obs; if (!obs.length || !a.length) return this.shuffle(a);
+    const was = a.map((b) => ({ x: b.x, y: b.y })), sc = this.shuffle(a); if (sc < 100 && !a.some((b) => hits(obs, b))) return sc;
+    const free = a.map((b) => ({ ...b })); a.forEach((b, i) => { b.x = was[i].x; b.y = was[i].y; }); const kept = this.shift(a);
+    return kept < 100 || a.some((b) => hits(obs, b)) || free.some((b) => hits(obs, b)) || kept <= sc ? kept : (a.forEach((b, i) => { b.x = free[i].x; b.y = free[i].y; }), sc);
+  }
+  /** Moves the whole load by whole centimetres, along the truck and across it, to the best balance that keeps clear of the walls and the fixed blocks. */
+  shift(a) {
+    const p = this.p, v = p.v; let wt = 0, mx = 0, my = 0, x1 = 1 << 30, x2 = 0, y1 = 1 << 30, y2 = 0;
+    for (const b of a) { const w = p.t[b.t].kg; wt += w; mx += w * (b.x + b.dx * .5) / U; my += w * ((b.y + b.dy * .5) - v.W * .5) / U; x1 = Math.min(x1, b.x); x2 = Math.max(x2, b.x + b.dx); y1 = Math.min(y1, b.y); y2 = Math.max(y2, b.y + b.dy); }
+    const low = a.filter((b) => v.obs.some((o) => b.z < o.z2)), clear = (sx, sy) => !low.some((b) => hits(v.obs, b, sx, sy)); let best = 1e300, bx = 0, by = 0;
+    const span = (lo, hi, want) => { const r = []; for (let s = lo; s <= hi; s++) r.push(s); return r.sort((i, j) => Math.abs(i - want) - Math.abs(j - want) || i - j); }, legs = legsOf(p, a);
+    const ys = span(-(y1 / U | 0), (v.W - y2) / U | 0, wt > 0 ? -my / wt : 0).slice(0, 80);
+    for (let s = -(x1 / U | 0), e = (v.L - x2) / U | 0; s <= e; s++) {
+      const way = legPenalty(p, legs, s); this.ops += 40; if (balanceScore(p, wt, mx / wt + s, 0) + way >= best - 1e-12) continue;
+      for (const y of ys) { this.ops += low.length * v.obs.length * 2 + 10; const sc = balanceScore(p, wt, mx / wt + s, lateral(v, my + wt * y, wt)) + way; if (sc >= best - 1e-12) break; if (clear(s * U, y * U)) { best = sc; bx = s; by = y; break; } }
+    }
+    for (const b of a) { b.x += bx * U; b.y += by * U; }
+    this.ops += a.length * 60 + 1000; return this.grade(a);
+  }
+  shuffle(a) {
     if (!a.length) return 0;
     const p = this.p, W = p.v.W, W2 = W / U / 2; let s = [];
     for (const i of a.map((_, i) => i).sort((i, j) => a[i].x - a[j].x || i - j)) {
       const b = a[i], st = p.t[b.t].stop;
-      if (!s.length || b.x >= s[s.length - 1].x2) s.push({ x1: b.x, x2: b.x + b.dx, y1: b.y, y2: b.y + b.dy, smin: st, smax: st, w: 0, mx: 0, my: 0, id: [], fx: false, fy: false, sy: 0 });
+      if (!s.length || b.x >= s[s.length - 1].x2) s.push({ x1: b.x, x2: b.x + b.dx, y1: b.y, y2: b.y + b.dy, smin: st, smax: st, w: 0, mx: 0, my: 0, lw: null, lm: null, id: [], fx: false, fy: false, sy: 0 });
       const q = s[s.length - 1];
       q.x2 = Math.max(q.x2, b.x + b.dx); q.y1 = Math.min(q.y1, b.y); q.y2 = Math.max(q.y2, b.y + b.dy);
       q.smin = Math.min(q.smin, st); q.smax = Math.max(q.smax, st); q.id.push(i);
@@ -480,14 +560,19 @@ class Balancer {
         s.splice(i + 1, j - i); ch = true; break;
       }
     }
-    let wt = 0, len = 0;
+    let wt = 0, len = 0; const here = p.stops.length < 2 ? [] : p.stops.filter((x) => a.some((b) => p.t[b.t].stop === x)).slice(0, -1), nl = here.length;
     for (const q of s) {
-      for (const i of q.id) { const b = a[i], w = p.t[b.t].kg; q.w += w; q.mx += w * (b.x - q.x1 + b.dx * .5) / U; q.my += w * ((b.y + b.dy * .5) / U - W2); }
+      q.lw = new Float64Array(nl); q.lm = new Float64Array(nl);
+      for (const i of q.id) {
+        const b = a[i], t = p.t[b.t], w = t.kg, m = w * (b.x - q.x1 + b.dx * .5) / U; q.w += w; q.mx += m; q.my += w * ((b.y + b.dy * .5) / U - W2);
+        for (let k = 0; k < nl; k++) if (t.stop >= here[k]) { q.lw[k] += w; q.lm[k] += m; }
+      }
       wt += q.w; len += q.x2 - q.x1;
     }
+    const legs = () => here.map((_, k) => { let m = 0, x = 0, w = 0; for (const q of s) { const l = (q.x2 - q.x1) / U; w += q.lw[k]; m += q.lw[k] * x + (q.fx ? q.lw[k] * l - q.lm[k] : q.lm[k]); x += l; } return [w, w > 0 ? m / w : 0]; });
     const cg = () => { let m = 0, x = 0; for (const q of s) { const l = (q.x2 - q.x1) / U; m += q.w * x + (q.fx ? q.w * l - q.mx : q.mx); x += l; } return m / wt; };
-    this.sh = 0; let best = this.shiftScore(wt, cg(), len), sh = this.sh;
-    const tryIt = () => { this.ops += s.length * 3 + 300; this.sh = 0; const c = this.shiftScore(wt, cg(), len); if (c < best - 1e-9) { best = c; sh = this.sh; return true; } return false; };
+    this.sh = 0; let best = this.shiftScore(wt, cg(), len, legs()), sh = this.sh;
+    const tryIt = () => { this.ops += s.length * 3 + 300 + nl * (s.length * 3 + 60); this.sh = 0; const c = this.shiftScore(wt, cg(), len, legs()); if (c < best - 1e-9) { best = c; sh = this.sh; return true; } return false; };
     for (let pass = 0; pass < 4; pass++) {
       let imp = false;
       for (let i = 0; i < s.length; i++) {
@@ -516,9 +601,10 @@ class Balancer {
       for (const i of g.id) { const b = a[i], rx = b.x - g.x1; b.x = x + (g.fx ? l - rx - b.dx : rx); if (g.fy) b.y = W - b.y - b.dy; b.y += g.sy; }
       x += l;
     }
-    this.ops += a.length * 120 + 1000;
-    const ax = axle(p, a); return balanceScore(p, ax.wt, ax.cgx, ax.lat);
+    this.ops += a.length * 120 + 1000; return this.grade(a);
   }
+  /** Balance first, then the axles on the way; between equals the shorter load, because the metres left at the door are what the next customer gets. */
+  grade(a) { const ax = axle(this.p, a); return balanceScore(this.p, ax.wt, ax.cgx, ax.lat) + routePenalty(this.p, a) + SHORT * lengthOf(this.p, a); }
   slide(a, sc) { // move uncovered floor boxes sideways by whole centimetres
     if (sc >= 100) return sc;
     const p = this.p, W = p.v.W; let sum = 0, wt = 0;
@@ -536,6 +622,7 @@ class Balancer {
         if (c.z > b.dz) continue;
         if (c.y + c.dy <= b.y) lo = Math.max(lo, c.y + c.dy); else if (c.y >= b.y + b.dy) hi = Math.min(hi, c.y - b.dy);
       }
+      for (const c of p.v.obs) if (ov(b.x, b.x + b.dx, c.x1, c.x2) > 0) { if (c.y2 <= b.y) lo = Math.max(lo, c.y2); else hi = Math.min(hi, c.y1 - b.dy); }
       this.ops += a.length * 3; if (!ok) continue;
       const d = Math.max(-((b.y - lo) / U | 0), Math.min((hi - b.y) / U | 0, Math.trunc(-sum / w))); if (!d) continue;
       const y0 = b.y; b.y += d * U;
@@ -548,7 +635,7 @@ class Balancer {
       if (!ok) { b.y = y0; continue; }
       sum += d * w;
     }
-    const ax = axle(p, a); return balanceScore(p, ax.wt, ax.cgx, ax.lat);
+    return this.grade(a);
   }
   polish(a, sc, r, budget) { // single-box shift / swap / relocate; only strictly better and fully valid moves survive
     const p = this.p, v = p.v, n = a.length; if (n < 2 || sc >= 100) return sc;
@@ -556,7 +643,7 @@ class Balancer {
     const X = (b) => p.t[b.t].kg * (b.x + b.dx * .5) / U, Y = (b) => p.t[b.t].kg * ((b.y + b.dy * .5) - v.W * .5) / U;
     for (const b of a) { wt += p.t[b.t].kg; mx += X(b); my += Y(b); }
     const free = (i) => {
-      const b = a[i]; if (b.x < 0 || b.y < 0 || b.z < 0 || b.x + b.dx > v.L || b.y + b.dy > v.W || b.z + b.dz > v.H) return false;
+      const b = a[i]; if (b.x < 0 || b.y < 0 || b.z < 0 || b.x + b.dx > v.L || b.y + b.dy > v.W || b.z + b.dz > v.H || hits(v.obs, b)) return false;
       for (let j = 0; j < n; j++) { const c = a[j]; if (j !== i && ov(b.x, b.x + b.dx, c.x, c.x + c.dx) > 0 && ov(b.y, b.y + b.dy, c.y, c.y + c.dy) > 0 && ov(b.z, b.z + b.dz, c.z, c.z + c.dz) > 0) return false; }
       return true;
     };
@@ -586,7 +673,7 @@ class Balancer {
       }
       let nx = mx - X(bi) + X(a[i]), ny = my - Y(bi) + Y(a[i]);
       if (swap) { nx += X(a[j]) - X(bj); ny += Y(a[j]) - Y(bj); }
-      const s = balanceScore(p, wt, nx / wt, lateral(v, ny, wt)); let ok = s < sc - 1e-6;
+      let s = balanceScore(p, wt, nx / wt, lateral(v, ny, wt)), ok = s < sc - 1e-6; if (ok && p.stops.length > 1) { this.ops += 3 * n; s += routePenalty(p, a); ok = s < sc - 1e-6; } if (ok && p.stops.length < 2) { this.ops += n; s += SHORT * lengthOf(p, a); ok = s < sc - 1e-6; }
       if (ok && !swap) { this.ops += 2 * n; ok = free(i); }
       if (ok) { this.ops += 8 * n * n; ok = !validate(p, a); }
       if (ok) { sc = s; mx = nx; my = ny; } else { a[i] = bi; if (swap) a[j] = bj; }
@@ -621,16 +708,17 @@ class Balancer {
 const copy = (a) => a.map((b) => ({ ...b }));
 const f32 = Math.fround;
 
+const countOf = (p) => p.t.reduce((a, t) => a + t.qty, 0);
 export class SearchWorker {
   constructor(manifest, id, deadline, seed = 0) {
     this.p = loadProblem(manifest); const p = this.p, v = p.v;
-    this.id = id; this.clk = new Clock(deadline); this.r = new Rng(1000 + id + 100 * seed);
-    this.b = new Builder(p, this.clk); this.bal = new Balancer(p); this.lb = lowerBound(p); this.T = 0.02; this.quota = 0; this.cur = null;
+    this.id = id; this.clk = new Clock(deadline); this.r = new Rng(1000 + id * 9973001 + 100 * (seed + STREAM)); // seeds are positions in one splitmix64 sequence: neighbours would repeat each other's draws
+    this.b = new Builder(p, this.clk); this.bal = new Balancer(p); this.lb = lowerBound(p); this.T = 0.02; this.quota = 0; this.cur = null; this.walls = null; this.near = Infinity; this.spent = 0; this.turn = 0;
     let V = 0, K = 0; for (const t of p.t) { V += t.qty * t.vol / v.vol; K += t.qty * t.kg / v.payload; }
-    const m = Math.max(V, K, 1e-9);
+    const m = Math.max(V, K, 1e-9); this.V = V;
     this.ic = p.t.map((t) => (V / m) ** 2 * t.vol / v.vol + (K / m) ** 2 * t.kg / v.payload + 1e-4);
   }
-  ops() { return this.b.ops + this.bal.ops; }
+  ops() { return this.b.ops + this.bal.ops + (this.walls ? Math.trunc(this.walls.ops * 1.7) : 0) + this.spent; } // a wall step takes about 1.7 times as long as a step of the others
   randomParam() {
     const r = this.r, n = this.p.t.length, q = newParam();
     q.zw = [0, 0.02, 0.1, 0.4, 1.0][r.below(5)]; q.yw = r.u() < .5 ? 0.01 : r.range(0, .3);
@@ -638,6 +726,7 @@ export class SearchWorker {
     q.lcap = Math.trunc(r.range(60, 420)) * U; q.side = r.below(3);
     q.bias = new Float32Array(n).fill(1); q.quota = new Float32Array(n).fill(1);
     const sg = r.u() < .3 ? 0 : r.range(0, .8); for (let i = 0; i < n; i++) q.bias[i] = Math.exp(sg * (r.u() * 2 - 1));
+    if (this.p.v.tilts) q.tilt = r.u() < .5; if (this.p.v.tops && r.u() < .25) q.flat = r.range(1, 6); // goods that carry stay low, goods that carry nothing go on top of them
     return q;
   }
   perturb(q) {
@@ -666,8 +755,8 @@ export class SearchWorker {
   greedy(opsPerTruck, floor) {
     const { p, b, bal, r, clk } = this, n = p.t.length, tr = [], av = p.t.map((t) => t.qty), un = new Array(n).fill(0);
     while (this.costOf(av) > 0) {
-      let bt = { a: [], q: newParam(), cost: 0, bal: 0 }; const st = this.ops(), left = this.costOf(av);
-      for (let k = 0; k === 0 || (this.ops() - st < opsPerTruck && !clk.over()); k++) {
+      let bt = { a: [], q: newParam(), cost: 0, bal: 0 }; const st = this.ops(), left = this.costOf(av), most = st < floor ? opsPerTruck : opsPerTruck / 4; // more vehicles than the volume foretold: the share of the first plan is used up, the rest goes quicker
+      for (let k = 0; k === 0 || (this.ops() - st < most && !clk.over()); k++) {
         const q = (k === 0 && this.id === 0) ? newParam() : (k > 4 && r.u() < .5 && bt.a.length) ? cloneParam(bt.q) : this.randomParam();
         if (!q.bias) { q.bias = new Float32Array(n).fill(1); q.quota = new Float32Array(n).fill(1); } else if (k > 4 && bt.a.length) this.perturb(q);
         q.group = this.pickGroup(av, k < 3);
@@ -700,6 +789,7 @@ export class SearchWorker {
   }
 
   startReduce() {
+    if (this.nearFor !== this.best.tr.length) { this.nearFor = this.best.tr.length; this.near = Infinity; } // counted anew for each number of vehicles
     const r = this.r; this.cur = { tr: this.best.tr.slice(), pool: this.best.pool.slice(), pc: this.best.pc }; const cur = this.cur;
     if (cur.tr.length < 2) return;
     let k = 0;
@@ -743,20 +833,50 @@ export class SearchWorker {
       for (const x of t2.a) av[x.t]--;
       cur.tr[i] = t1; cur.tr[j] = t2;
     }
-    cur.pool = av; cur.pc = this.costOf(av);
+    cur.pool = av; cur.pc = this.costOf(av); if (cur.pc < this.near) this.near = cur.pc;
     if (cur.pc < 1e-9) { this.best = { tr: cur.tr.slice(), pool: cur.pool.slice(), pc: cur.pc }; return true; }
     return false;
   }
+  /** Walls suit loads of many boxes that need nearly all of the volume, without separation rules or fixed blocks on the floor. */
+  wallable() { const { p, best } = this, n = best.tr.length - 1; return n > 0 && !p.ngroups && !p.v.obs.length && this.V <= n * .985; }
+  /** Looks for the same load in one vehicle less, built from walls; the last few boxes go into the gaps that the walls leave. */
+  wallSearch() {
+    const { p, best, b, bal, clk } = this, n = best.tr.length - 1, need = new Array(p.t.length).fill(0); for (const t of best.tr) for (const x of t.a) need[x.t]++; best.pool.forEach((x, i) => { need[i] += x; });
+    if (this.walls?.n !== n) { if (this.walls) this.spent += Math.trunc(this.walls.ops * 1.7); this.walls = new Walls(p, this.r, U, n, this.id); }
+    const W = this.walls; let found = null;
+    const done = (y) => {
+      const tr = [], rem = y.rem.slice();
+      for (let k = 0; k < n; k++) { const L = W.layers(y, k), av = rem.slice(); for (const l of L) av[l.t] += l.nx * l.ny; const q = this.randomParam(); q.lcap = p.v.L; const a = b.run(q, av, L, p.v.L); if (!a.length) return false; for (let i = 0; i < rem.length; i++) rem[i] = av[i]; for (const x of a) rem[x.t]--; tr.push({ a, q, cost: 0, bal: 0 }); }
+      if (rem.some((x) => x > 0)) return false;
+      for (const t of tr) { const m = t.a.length; t.bal = bal.finalize(t.a); if (t.a.length !== m || validate(p, t.a)) return false; this.stat(t); } found = tr; return true;
+    };
+    while (this.ops() < this.quota && !clk.over() && !found) W.search(need, 3e6, done); if (W.best) this.near = Math.min(this.near, W.best.out);
+    if (found) this.best = { tr: found, pool: new Array(p.t.length).fill(0), pc: 0 };
+  }
   search(budget) {
-    this.quota += budget;
+    this.quota += budget; this.turn++;
+    const boxes = countOf(this.p); if (this.turn > 1 && this.id >= (boxes >= 200 ? 1 : boxes >= 100 ? 3 : 9) && this.wallable()) return this.wallSearch(); // the block search has the first round to itself and keeps one worker throughout
     if (!this.cur || this.cur.tr.length + 1 !== this.best.tr.length || this.r.u() < .2) this.startReduce();
     while (this.best.tr.length > this.lb && this.ops() < this.quota && !this.clk.over()) {
       this.T = Math.max(0.001, this.T * .9995);
       if (this.reduceStep()) { if (this.best.tr.length <= this.lb) break; this.startReduce(); }
     }
   }
+  /** An axle is over on the way and the plan at hand will not give: walk on through other complete plans. Boxes may be left out for a while, as in the search for fewer vehicles;
+   *  every time all of them are in again, the plan is balanced and compared. */
+  wander() {
+    const { p, bal, clk } = this, over = (s) => s.tr.reduce((a, t) => a + t.bal, 0); let mine = this.best;
+    if (!this.walk || this.walk.tr.length !== mine.tr.length) this.walk = { tr: mine.tr.slice(), pool: new Array(p.t.length).fill(0), pc: 0 };
+    this.cur = this.walk; this.T = .03;
+    while (this.ops() < this.quota && !clk.over()) {
+      this.T = this.T < .004 ? .03 : this.T * .998; if (!this.reduceStep()) continue;
+      const tr = this.best.tr.map((t) => { const a = copy(t.a), s = bal.slide(a, t.bal); return s < t.bal - 1e-9 ? { ...t, a, bal: s } : t; }), found = { tr, pool: this.best.pool, pc: 0 }; this.best = mine; if (over(found) < over(mine) - 1e-9) this.best = mine = found;
+    }
+    this.walk = this.cur; this.cur = null; this.best = mine;
+  }
   balance(budget) {
-    const { best, bal, b, r, p, clk } = this; this.quota += budget;
+    this.quota += budget; if (this.id > 0 && this.p.stops.length > 1 && this.best.tr.some((t) => routePenalty(this.p, t.a) >= 1)) return this.wander();
+    const { best, bal, b, r, p, clk } = this;
     best.tr.forEach((t, i) => {
       const a = copy(t.a); let s = bal.slide(a, t.bal);
       s = bal.polish(a, s, r, Math.trunc(Math.trunc(budget / 3) / best.tr.length));
@@ -766,7 +886,9 @@ export class SearchWorker {
       const n = best.tr.length, i = r.below(n), av = new Array(p.t.length).fill(0);
       if (n < 2 || r.u() < .6) {
         for (const x of best.tr[i].a) av[x.t]++;
-        const q = this.child(best.tr[i], av), t = { q, a: b.run(q, av, null, 0), cost: 0, bal: 0 };
+        const q = this.child(best.tr[i], av), old = best.tr[i].a, over = p.stops.length > 1 && routePenalty(p, old) > .1; let keep = null, kx = 0;
+        if (over) { if (r.u() < .6) { keep = old; kx = Math.trunc(r.range(.1, .8) * p.v.L); } if (r.u() < .5) q.front = r.range(-1.2, 0); } // keep the front of a plan that takes everything, rebuild its rear, heavy goods rather to the back
+        const t = { q, a: b.run(q, av, keep, kx), cost: 0, bal: 0 };
         if (t.a.length !== best.tr[i].a.length) continue;
         t.bal = bal.slide(t.a, bal.arrange(t.a));
         if (t.bal < best.tr[i].bal + .4 && Math.abs(axle(p, best.tr[i].a).lat) > .003 * p.v.latMax) t.bal = bal.polish(t.a, t.bal, r, Math.trunc(budget / 25));
@@ -823,7 +945,7 @@ export function buildPlan(manifest, best, un, ms) {
     const e = validate(p, t.a); if (e) throw new Error(`internal validation failed on truck ${i + 1}: ${e}`);
     return { truck_index: i + 1, placements: loadOrder(p, t.a).map((q, k) => {
       const b = t.a[q], y = p.t[b.t];
-      return { instance_id: inst(y), sku: y.sku, stop: y.stop, load_step: k + 1, x: cm(b.x), y: cm(b.y), z: cm(b.z), dx: cm(b.dx), dy: cm(b.dy), dz: cm(b.dz), weight_kg: y.kg };
+      return { instance_id: inst(y), sku: y.sku, stop: y.stop, load_step: k + 1, x: cm(b.x), y: cm(b.y), z: cm(b.z), dx: cm(b.dx - p.v.gap), dy: cm(b.dy - p.v.gap), dz: cm(b.dz), weight_kg: y.kg };
     }) };
   });
   const unplaced = []; p.t.forEach((t, i) => { for (let k = 0; k < un[i]; k++) unplaced.push(inst(t)); });
@@ -831,27 +953,34 @@ export function buildPlan(manifest, best, un, ms) {
 }
 
 // ---------------------------------------------------------------- lock-step conductor (runs on the caller's side)
+/** Share of the search budget that a load of n boxes gets, in every vehicle alike. A few boxes have few arrangements: up to 20 a fortieth of the budget already finds the
+ *  same number of vehicles and the same balance, from 60 on the whole of it is used. Counted in boxes, never in time, so a plan stays the same on every machine. */
+export const budgetShare = (n) => Math.min(1, (Math.max(1, n) / 60) ** 1.5);
+/** Has the search for one vehicle less run dry? `near`: per round, the smallest share of a vehicle that was left behind so far. Loads that do fit come below 5% in the first round and
+ *  keep closing in; those that never will stay where they are. So: one round without a gain of 5% ends it above a tenth of a vehicle, three below. The same for every vehicle. */
+export function stuck(near) { const n = near.length, last = near[n - 1], back = last > .1 ? 1 : 3; return n > back && last > near[n - 1 - back] * .95; }
 /** call(i, method, args) -> Promise of { best, un }. Pool members are SearchWorkers, local or behind postMessage. */
 export async function conduct(manifest, call, { effortMs = 3000, onStage } = {}) {
-  const p = loadProblem(manifest), lb = lowerBound(p), budget = effortMs * OPS_PER_MS, all = [...Array(WORKERS).keys()];
+  const p = loadProblem(manifest), lb = lowerBound(p), budget = Math.trunc(effortMs * OPS_PER_MS * budgetShare(countOf(p))), all = [...Array(WORKERS).keys()];
   let V = 0, K = 0; for (const t of p.t) { V += t.qty * t.vol / p.v.vol; K += t.qty * t.kg / p.v.payload; }
   const S = new Array(WORKERS), un = new Array(WORKERS); let lead = 0, hit = false;
-  const par = async (m, args) => { const r = await Promise.all(all.map((i) => call(i, m, args))); r.forEach((x, i) => { S[i] = x.best; if (x.un) un[i] = x.un; hit ||= x.hit; }); };
+  const par = async (m, args) => { const r = await Promise.all(all.map((i) => call(i, m, args))); r.forEach((x, i) => { S[i] = x.best; if (x.un) un[i] = x.un; hit ||= x.hit; }); return Math.min(...r.map((x) => x.near)); };
   const cnt = (i) => un[i].reduce((a, b) => a + b, 0), balOf = (s) => s.tr.reduce((a, t) => a + t.bal, 0);
+  const onWay = () => S[lead].tr.some((t) => routePenalty(p, t.a) >= 1);
   const elect = async (balance) => {
     for (const i of all) { const k = (q) => [cnt(q), S[q].tr.length, balance ? balOf(S[q]) : 0], a = k(i), b = k(lead); const d = a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; if (d < 0) lead = i; }
     await Promise.all(all.map((i) => {
-      if (i === lead || !(balance || cnt(i) > cnt(lead) || S[i].tr.length > S[lead].tr.length)) return null;
+      const behind = cnt(i) > cnt(lead) || S[i].tr.length > S[lead].tr.length; if (i === lead || !(behind || (balance && !onWay()))) return null; // while an axle is over on the way, each worker keeps improving a plan of its own
       S[i] = S[lead]; un[i] = un[lead]; return call(i, 'adopt', [S[lead]]);
     }));
   };
   onStage?.('build'); await par('greedy', [Math.trunc(budget * .12 / (Math.max(V, K) + 1)), Math.trunc(budget * .12)]); await elect(false);
-  let k = 0;
-  for (; k < SR && S[lead].tr.length > lb && !hit; k++) { onStage?.('search', k / SR, S[lead].tr.length); await par('search', [Math.trunc(budget * .66 / SR)]); await elect(false); }
+  let k = 0, near = [];
+  for (; k < SR && S[lead].tr.length > lb && !hit && !stuck(near); k++) { onStage?.('search', k / SR, S[lead].tr.length); const n = S[lead].tr.length; near.push(await par('search', [Math.trunc(budget * .66 / SR)])); await elect(false); if (S[lead].tr.length < n) near = []; }
   await elect(true);
   let left = .22 + .066 * (SR - k), prev = balOf(S[lead]);
-  const latLeft = () => S[lead].tr.reduce((x, t) => x + Math.abs(axle(p, t.a).lat) / p.v.latMax, 0) > 0.003 * S[lead].tr.length;
-  for (let idle = 0; left > .05 && idle < (latLeft() ? 6 : 2) && S[lead].tr.length && !hit; left -= .055) {
+  const latLeft = () => onWay() || S[lead].tr.reduce((x, t) => x + Math.abs(axle(p, t.a).lat) / p.v.latMax, 0) > 0.003 * S[lead].tr.length;
+  for (let idle = 0, turn = 0; left > .05 && turn++ < (onWay() ? 9 : S[lead].tr.length > 6 ? 3 : 5) && idle < (onWay() ? 6 : latLeft() ? (p.stops.length > 1 ? 4 : 6) : 2) && S[lead].tr.length && !hit; left -= .055) {
     onStage?.('balance', 0, S[lead].tr.length); await par('balance', [Math.trunc(budget * .055)]); await elect(true);
     const now = balOf(S[lead]); idle = prev - now < 0.004 * S[lead].tr.length ? idle + 1 : 0; prev = now;
   }
@@ -862,5 +991,5 @@ export async function conduct(manifest, call, { effortMs = 3000, onStage } = {})
 export function handle(w, method, args) {
   if (method === 'adopt') { w.best = { ...args[0], tr: args[0].tr.slice() }; return {}; }
   const un = method === 'greedy' ? w.greedy(...args) : (w[method](...args), undefined);
-  return { best: { ...w.best, tr: w.best.tr.slice() }, un, hit: w.clk.hit };
+  return { best: { ...w.best, tr: w.best.tr.slice() }, un, hit: w.clk.hit, near: w.near };
 }

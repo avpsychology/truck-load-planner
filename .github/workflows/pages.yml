@@ -19,6 +19,11 @@ jobs:
           node-version: 22
       - name: Browser engine equals the Python engine
         run: node web/test/run.mjs
+      - name: Axles, vehicle limits, typed input and share links
+        run: node web/test/gear.mjs && node web/test/input.mjs
+      # Without the part "dense": its 5 s limit is meant for a machine with four free cores.
+      - name: Rules and search quality of the browser engine
+        run: node web/test/regress.mjs single van height route "route streams" clearance tilt "own kind" "own tare" budget quality
       - run: node web/build.mjs
       - uses: actions/upload-pages-artifact@v5
         with:

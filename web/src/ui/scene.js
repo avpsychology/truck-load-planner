@@ -3,7 +3,7 @@
 import { kindOf } from '../engine/gear.js';
 import { floorOf, looksLike } from './road.js';
 const THREE = window.THREE, K = 0.01, GROUND = -1.22, PAPER = 0xDCDEDC;
-export const STATUS = { ok: 0x2F7D5C, warn: 0xC98A00, bad: 0xC4311F };
+export const STATUS = { ok: 0x2F7D5C, warn: 0xC98A00, bad: 0xC4311F, none: 0x9DA09F };
 
 const VARY = 'varying vec3 vP; varying vec3 vN2; varying vec3 vS; varying vec3 vC; varying vec4 vA; varying float vF;';
 // Edge line, contact shading and the printed code are computed in centimetres on the face itself,
@@ -50,21 +50,28 @@ export class Stage {
     this.cam = new THREE.PerspectiveCamera(26, 1, 0.5, 400);
     const c = this.c = new THREE.OrbitControls(this.cam, canvas); Object.assign(c, { enableDamping: true, dampingFactor: .09, minDistance: 3, maxDistance: 220, maxPolarAngle: Math.PI * .495, zoomToCursor: true });
     c.addEventListener('change', () => this.ask()); c.addEventListener('start', () => { this.fly = null; this.manual = true; });
-    const env = new THREE.Scene(), pm = new THREE.PMREMGenerator(r); env.background = new THREE.Color(0xC9CBCA); s.environment = pm.fromScene(env, 0).texture; pm.dispose(); // even, colourless daylight
     s.add(new THREE.HemisphereLight(0xFFFFFF, 0xB9BBB9, 1.15));
     const key = this.key = new THREE.DirectionalLight(0xFFFFFF, 1.9); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0003; key.shadow.normalBias = .02; key.shadow.radius = 5; s.add(key, key.target);
     this.atlas = { value: null }; this.unit = new THREE.BoxGeometry(1, 1, 1); this.boxes = []; this.shown = 0; this.ray = new THREE.Raycaster(); this.view = 'iso';
     new ResizeObserver(() => this.resize()).observe(host); this.resize();
   }
+  /** Even, colourless daylight. A step of its own: opening the graphics context and this each hold a slow device for a moment, and keys typed in between must get through. */
+  daylight() { const env = new THREE.Scene(), pm = new THREE.PMREMGenerator(this.r); env.background = new THREE.Color(0xC9CBCA); this.s.environment = pm.fromScene(env, 0).texture; pm.dispose(); }
+  /** The first picture waits until the graphics driver has compiled the materials in the background; drawing right away would block the page for as long as that takes. */
+  warmUp() {
+    if (this.heating || !this.rig) return; this.heating = true; const end = performance.now() + 8000, used = this.r.compile(this.s, this.cam); // a driver that never answers must not leave the view empty
+    // asked here and not with compileAsync(): that one fails when another vehicle is chosen meanwhile and a material it waits for is gone
+    const busy = (m) => { const p = this.r.properties.get(m).currentProgram; return !!p && !p.isReady(); }, look = () => { if (performance.now() < end && [...used].some(busy)) return setTimeout(look, 16); this.warm = true; this.ask(); }; look();
+  }
   ask() { if (!this.f) this.f = requestAnimationFrame((t) => { this.f = 0; this.draw(t); }); }
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
-    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.v && !this.manual) this.look(this.view, !(performance.now() < this.glide)); if (this.v) this.r.render(this.s, this.cam); this.ask(); // drawn at once: a resized canvas is blank
+    this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.v && !this.manual) this.look(this.view, !(performance.now() < this.glide)); if (this.v && this.warm) this.r.render(this.s, this.cam); this.ask(); // drawn at once: a resized canvas is blank
   }
   /** Taller than wide, judged by the part of the view that is free for the truck. */
   get tall() { const [a, b, l, r] = this.insets?.() || []; return l === undefined ? this.cam.aspect < 1.1 : (this.host.clientWidth - l - r) / Math.max(1, this.host.clientHeight - a - b) < 1.8; }
   draw(t) {
-    let more = false;
+    if (!this.warm) return this.warmUp(); let more = false;
     if (this.fly) {
       const u = this.fly, q = Math.min(1, (t - (u.t ??= t)) / u.ms), e = 1 - (1 - q) ** 3;
       this.cam.position.lerpVectors(u.p0, u.p1, e); this.c.target.lerpVectors(u.h0, u.h1, e); if (q < 1) more = true; else this.fly = null;
@@ -73,10 +80,11 @@ export class Stage {
       const q = Math.min(1, (t - (this.slide.t ??= t)) / this.slide.ms); this.matrix(this.slide.i, (1 - q) ** 3 * 2.4); this.mesh.instanceMatrix.needsUpdate = true;
       if (q < 1) more = true; else this.slide = null;
     }
-    this.c.update(); this.r.render(this.s, this.cam); this.onframe?.(); if (more) this.ask();
+    this.c.update(); this.r.render(this.s, this.cam); if (this.bin?.length) for (const f of this.bin.splice(0)) f(); this.onframe?.(); if (more) this.ask();
   }
 
-  drop(g) { if (!g) return; this.s.remove(g); g.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); }
+  /** Takes something out of the scene. It is thrown away only after the next picture: its shaders are then in use by what replaced it, and the driver need not compile them again. */
+  drop(g) { if (!g) return; this.s.remove(g); (this.bin ??= []).push(() => g.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } })); }
   /** Draws the vehicle from its own figures: a tractor and semi-trailer, a rigid truck or a panel van. An own size gets the truck it usually sits on, but no scales, because its axles are unknown.
    * `floor`: height of the load floor above the road, cm. */
   vehicle(v, floor = floorOf(null, v)) {
@@ -94,6 +102,7 @@ export class Stage {
     // deck with a mark on every metre
     const tc = document.createElement('canvas'); tc.width = 2048; tc.height = 370; const q = tc.getContext('2d'); q.fillStyle = '#B4B6B5'; q.fillRect(0, 0, 2048, 370); q.fillStyle = '#8E9190'; for (let m = 1; m < L; m++) q.fillRect(m / L * 2048 - 1, 0, 2, 370);
     const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 8; flat(G, L, W, std(0xffffff, { map: tt }), L / 2, -.002, 0).receiveShadow = true;
+    for (const o of v.obstacles_cm || []) box(o.x0 * K, o.x1 * K, 0, o.h * K, W / 2 - o.y1 * K, W / 2 - o.y0 * K, std(0x8B8F8F)); // wheel arches, as the solver sees them
     const g2 = own ? { front_axle_x_cm: van ? -156 : -70, rear_axle_x_cm: v.length_cm * (van ? .64 : .7) } : v.gear, xk = kind === 'artic' ? (own ? 1.6 : v.kingpin_x_cm * K) : 0, xb = kind === 'artic' ? (own ? L - 3.3 : v.rear_bogie_x_cm * K) : 0, frame = new THREE.Group(), into = (q) => { frame.add(q); return q; }, steel = std(0x6C7071), rail = std(0x3A3D3F), end = std(0xA7ABAB);
     box(0, L, -.14, -.012, -W / 2 - .03, W / 2 + .03, steel); 
     if (kind === 'artic') for (const z of [-.45, .45]) box(Math.min(.3, xk - .5), Math.max(L - .1, xb + 1.95), -.42, -.14, z - .06, z + .06, steel);
@@ -170,7 +179,7 @@ export class Stage {
 
   /** lanes: [{ boxes, x, z, lamps }], the first one at the origin. One lane is the normal view; several stand side by side for comparison. */
   load(lanes, colorOf) {
-    if (this.mesh) { this.s.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.dispose(); } this.atlas.value?.dispose(); this.slide = null; this.clear(); this.bounds = this.rigBox.clone();
+    if (this.mesh) { const old = this.mesh; this.s.remove(old); (this.bin ??= []).push(() => { old.geometry.dispose(); old.material.dispose(); old.dispose(); }); } this.atlas.value?.dispose(); this.slide = null; this.clear(); this.bounds = this.rigBox.clone();
     for (const l of lanes.slice(1)) {
       const g = this.rig.clone(), own = new Map(Object.entries(this.lamp).map(([k, m]) => [m, new THREE.MeshBasicMaterial({ color: STATUS[l.lamps[k]] })])); g.traverse((o) => { if (own.has(o.material)) o.material = own.get(o.material); });
       g.lamps = [...own.values()]; g.position.set(l.x, 0, l.z); this.s.add(g); this.copies.push(g); this.bounds.union(this.rigBox.clone().translate(g.position));

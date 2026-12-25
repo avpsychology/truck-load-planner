@@ -77,9 +77,9 @@ CSV packing list ─► csv_manifest ─► manifest.json ─► solver (C++17) 
 - **CSV import:** 1,503 lists (3 samples, 1,500 generated) give the same items and the same messages.
 - **Solver:** every development scenario reaches the proven minimum truck count, and the *Python* evaluator finds 0 violations.
 
-The ported solver is not always box-for-box identical to the C++ one, because `log` and `exp` differ in the last bit between math libraries. Plans can therefore differ between browsers; each is audited before it is shown.
+The browser solver has moved on from the C++ one: it also weighs the axles after every stop, keeps an optional clearance, tilts goods that allow it, and packs dense cartons in walls. That puts `held_06` into one container, after the exam and with that load in view, so it is not an exam result. Its plans differ from those of the command line, and can differ between browsers, because `log` and `exp` differ in the last bit between math libraries; each is audited before it is shown. More in [web/README.md](web/README.md).
 
-The page's content security policy only allows requests to its own origin, so an uploaded list stays on the machine. The browser tool stops at 6,000 boxes; use the command line beyond that.
+The page's content security policy only allows requests to its own origin, so an uploaded list stays on the machine. It can be installed and works offline after the first visit. The browser tool stops at 6,000 boxes; use the command line beyond that.
 
 ## Command line
 
@@ -124,10 +124,10 @@ The included [workflow](.github/workflows/pages.yml) tests, builds and publishes
 Bu araç 13,60 m TIR için 3D yükleme planı üretir ve planı altı sert fizik kuralıyla denetler: sınır ve çakışma, taban desteği, ezilme yükü, aks kantarı ve yanal denge, durak sırasına göre LIFO erişimi, uyumsuz yük ayrımı. Çözücü ile denetleyici ortak kod kullanmaz; tek ihlal planı geçersiz kılar.
 
 - Kapalı sınavda 6 senaryonun 6'sı 0 ihlalle geçti: 11 araç, basit referans 19, kanıtlı en az 10.
-- `held_06` tek araca sığabildiği hâlde 2 araçta kaldı; bu yükte referansa göre kazanç yok.
+- `held_06` sınavda tek araca sığabildiği hâlde 2 araçta kaldı. Web aracı bu yükü sonradan tek konteynere sığdırıyor; komut satırı çözücüsü hâlâ 2 veriyor.
 - Referans plan bilerek basittir; tasarruf rakamları deneyimli bir yükleme ekibine göre değildir.
 - Sökülen 29 korumanın 29'u testlerce yakalandı.
-- Web aracı tamamen tarayıcıda çalışır; yüklenen çeki listesi bilgisayardan çıkmaz. Sağ üstten TR seçilebilir.
+- Web aracı tamamen tarayıcıda çalışır; yüklenen çeki listesi bilgisayardan çıkmaz. İlk ziyaretten sonra internetsiz de açılır. Sağ üstten TR seçilebilir.
 
 Yerelde açmak için: `node web/build.mjs --serve`
 
