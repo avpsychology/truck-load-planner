@@ -29,6 +29,10 @@ node web/test/browser.mjs     # the page itself in headless Chrome; build first.
 
 **First visit.** An opening (`src/ui/intro.js`) says what the tool does, shows the three steps and offers the ways in: an own line, a pasted table, a CSV, the "how many boxes fit" example, or skip. The film beside it is not a recording: it drives the real 3D stage with the first sample. It pauses, replays from any step and stays still under `prefers-reduced-motion`. Leaving it sets `mm.intro` in this browser; "How it works" (`?` on a phone) brings it back and returns the visitor's own load afterwards. A shared link opens on its plan, without the opening.
 
+**On the road.** `src/ui/road.js` adds up floor height, load space or cargo and anything on top, and states the height of the truck. It passes no judgement on limits, bridges or routes. Floor heights are typical figures per class and can be corrected on the panel. The same view removes the cargo stop by stop and weighs what is left with `weighAt`, so an axle that goes over its limit after the first delivery shows up. These states are shown only: neither the solver nor the six rules judge them. Stops can be named; names travel in the link and appear on the sheet.
+
+**Languages.** The build writes `/` in English and `/tr/` in Turkish from one `index.html`, with the text already in the markup, plus `sitemap.xml`.
+
 **Phone.** Up to 900 px the bar's children become cells of the page grid: load and input line on top, list, vehicle, CSV, link and sheet within reach of the thumb. One finger turns the truck and two zoom, inside the 3D view only; a phone on its side is too low for one screen, so there the page scrolls, also with a vertical swipe over the 3D view.
 
 **Share card.** The address and texts are in the head of `index.html`; `public/` holds the 1200x630 picture and the icons. Change the address there when hosting elsewhere.

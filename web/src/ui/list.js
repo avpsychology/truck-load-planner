@@ -4,6 +4,9 @@ import { inRange, missing, topKg } from '../input/rows.js';
 import { num, t, trim } from './i18n.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Common things, for visitors who do not know sizes and weights by heart: typical figures, n pieces per tap. */
+export const QUICK = { euro: { n: 1, l: 120, w: 80, h: 100, kg: 400 }, ind: { n: 1, l: 120, w: 100, h: 100, kg: 500 }, box: { n: 10, l: 60, w: 40, h: 40, kg: 12, top: 'self' }, ibc: { n: 1, l: 120, w: 100, h: 116, kg: 1060 }, fridge: { n: 1, l: 70, w: 70, h: 185, kg: 80 }, wash: { n: 1, l: 60, w: 60, h: 85, kg: 70 }, sofa: { n: 1, l: 220, w: 95, h: 85, kg: 60 }, bed: { n: 1, l: 200, w: 160, h: 30, kg: 45 } };
+export const chips = () => Object.entries(QUICK).map(([k, q]) => `<button data-q="${k}"><b>+${q.n}</b> ${t('q_' + k)}</button>`).join('');
 const COLS = [['qty', 'cQty'], ['l', 'cL'], ['w', 'cW'], ['h', 'cH'], ['kg', 'cKg'], ['top', 'cTop'], ['stop', 'cStop']], plain = (x) => (x === null || x === undefined ? '' : trim(x).replace(/[.,](?=\d{3}(\D|$))/g, ''));
 
 /** Text of one cell -> number or null. Units may be typed: "1,2 m", "850 mm", "0,4 t". */
@@ -15,7 +18,7 @@ export function readCell(k, raw) {
 /** Why a row is not in the plan, in words. */
 export const reason = (w) => (w.code === 'missing' ? t('whyMissing', { k: w.keys.map((k) => t('f_' + k)).join(', ') }) : t('why_' + w.code, { a: trim(w.a ?? 0), b: trim(w.b ?? 0), l: trim(w.l ?? 0), w: trim(w.w ?? 0), L: trim(w.L ?? 0), W: trim(w.W ?? 0) }));
 
-/** api: src(), out(), nameOf(row), colourOf(row), edit(rows, tag), rename(title), fill(i), mark(i|-1), undo(), canUndo(), share(), close(), paste(text) */
+/** api: quick(kind), src(), out(), nameOf(row), colourOf(row), edit(rows, tag), rename(title), fill(i), mark(i|-1), undo(), canUndo(), share(), close(), paste(text) */
 export function listPanel(el, api) {
   const rows = () => api.src().rows, change = (i, patch, tag) => api.edit(rows().map((r, j) => (j === i ? { ...r, ...patch } : r)), tag);
   const cell = (r, i, [k, label]) => { const v = k === 'top' ? topKg(r) : r[k], bad = k !== 'top' && !inRange(k, r[k]); return `<input data-i="${i}" data-k="${k}" inputmode="decimal" autocomplete="off" value="${esc(k === 'top' && !missing(r).length ? plain(v) : k === 'top' ? '' : plain(v))}" aria-label="${t(label)}"${bad ? ' aria-invalid="true"' : ''}${k === 'top' && r.top === 'self' && !r.fragile ? ' class="auto"' : ''}>`; };
@@ -23,7 +26,7 @@ export function listPanel(el, api) {
   const draw = () => {
     if (el.hidden || !api.src()) return; const S = api.src(), top = el.querySelector('.reg')?.scrollTop || 0;
     el.innerHTML = `<header><input id="title" value="${esc(api.title())}" aria-label="${t('titleLabel')}" autocomplete="off"><button class="txt" data-a="close">${t('close')}</button></header><p class="sum"></p>
-<div class="reg"><div class="cols" aria-hidden="true">${COLS.map(([, l]) => `<span>${t(l)}</span>`).join('')}</div>${S.rows.map((r, i) => `<div class="row" data-r="${i}"><div class="top"><i></i><input class="nm" data-i="${i}" data-k="name" value="${esc(api.nameOf(r))}" placeholder="${t('f_name')}" aria-label="${t('f_name')}" autocomplete="off">${flag(i, 'top', topKg(r) > 0 || (r.top === 'self' && !r.fragile), 'swStack')}${flag(i, 'turn', r.turn, 'swTurn')}${flag(i, 'fragile', r.fragile, 'swFragile')}<button class="lnk" data-i="${i}" data-a="fill" title="${t('fillTip')}">${t('fillUp')}</button><button class="x" data-i="${i}" data-a="drop" aria-label="${t('drop1')}" title="${t('drop1')}"><svg viewBox="0 0 16 16" width="14"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+<div class="reg"><div class="chips" role="group" aria-label="${t('quick')}">${chips()}</div><div class="cols" aria-hidden="true">${COLS.map(([, l]) => `<span>${t(l)}</span>`).join('')}</div>${S.rows.map((r, i) => `<div class="row" data-r="${i}"><div class="top"><i></i><input class="nm" data-i="${i}" data-k="name" value="${esc(api.nameOf(r))}" placeholder="${t('f_name')}" aria-label="${t('f_name')}" autocomplete="off">${flag(i, 'top', topKg(r) > 0 || (r.top === 'self' && !r.fragile), 'swStack')}${flag(i, 'turn', r.turn, 'swTurn')}${flag(i, 'fragile', r.fragile, 'swFragile')}<button class="lnk" data-i="${i}" data-a="fill" title="${t('fillTip')}">${t('fillUp')}</button><button class="x" data-i="${i}" data-a="drop" aria-label="${t('drop1')}" title="${t('drop1')}"><svg viewBox="0 0 16 16" width="14"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
 <div class="cells">${COLS.map((c) => cell(r, i, c)).join('')}</div><p class="why"></p></div>`).join('')}</div>
 <footer><button class="txt" data-a="add">${t('addRow')}</button><button class="txt" data-a="all" hidden>${t('stackAll')}</button><button class="txt" data-a="undo">${t('undo')}</button><button class="txt solid" data-a="share">${t('share')}</button></footer>`;
     el.querySelector('.reg').scrollTop = top; refresh();
@@ -57,7 +60,7 @@ export function listPanel(el, api) {
   el.addEventListener('paste', (e) => { const s = e.clipboardData.getData('text'); if (/[\n\t]/.test(s.trim())) { e.preventDefault(); api.paste(s); } });
   el.addEventListener('focusin', (e) => { if (e.target.dataset.k && e.target.dataset.k !== 'name') e.target.select(); });
   el.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return; const i = Number(b.dataset.i), r = rows()[i], f = b.dataset.f;
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.q) return api.quick(b.dataset.q); const i = Number(b.dataset.i), r = rows()[i], f = b.dataset.f;
     if (f === 'top') { const on = topKg(r) > 0 || (r.top === 'self' && !r.fragile); return change(i, on ? { top: 0 } : { top: 'self', fragile: false }); }
     if (f === 'turn') return change(i, { turn: !r.turn }); if (f === 'fragile') return change(i, r.fragile ? { fragile: false } : { fragile: true, top: 0 });
     switch (b.dataset.a) {

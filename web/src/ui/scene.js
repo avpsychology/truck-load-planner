@@ -1,6 +1,7 @@
 // 3D stage: trailer, tractor, weigh plates and instanced boxes. Contract axes: X front->rear, Y left->right, Z up (cm).
 // Scene axes: x = X, y = Z, z = W/2 - Y (metres), so nothing is mirrored.
 import { kindOf } from '../engine/gear.js';
+import { floorOf, looksLike } from './road.js';
 const THREE = window.THREE, K = 0.01, GROUND = -1.22, PAPER = 0xDCDEDC;
 export const STATUS = { ok: 0x2F7D5C, warn: 0xC98A00, bad: 0xC4311F };
 
@@ -76,9 +77,10 @@ export class Stage {
   }
 
   drop(g) { if (!g) return; this.s.remove(g); g.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); }
-  /** Draws the vehicle from its own figures: a tractor and semi-trailer, a rigid truck, a panel van, or, when no axles are known, a bare load space. */
-  vehicle(v) {
-    const kind = kindOf(v), van = kind === 'rigid2' && v.payload_max_kg < 2000, light = kind === 'rigid2' && v.payload_max_kg < 6000, Y = kind === 'unknown' ? -.3 : van ? -.68 : light ? -1.05 : GROUND; // floor height above the road
+  /** Draws the vehicle from its own figures: a tractor and semi-trailer, a rigid truck or a panel van. An own size gets the truck it usually sits on, but no scales, because its axles are unknown.
+   * `floor`: height of the load floor above the road, cm. */
+  vehicle(v, floor = floorOf(null, v)) {
+    const own = kindOf(v) === 'unknown', like = own ? looksLike(v) : null, kind = !own ? kindOf(v) : !like ? 'unknown' : like === 'std' ? 'artic' : 'rigid2', van = own ? like === 'van' : kind === 'rigid2' && v.payload_max_kg < 2000, light = own ? like === 't7' : kind === 'rigid2' && !van && v.payload_max_kg < 6000, Y = -floor * K;
     this.drop(this.rig); this.clear(); this.v = v; const G = this.rig = new THREE.Group(), L = v.length_cm * K, W = v.width_cm * K, H = v.height_cm * K; this.s.add(G);
     const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, metalness: 0, envMapIntensity: .6, ...o });
     const box = (x0, x1, y0, y1, z0, z1, m, cast = true) => { const q = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m); q.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); q.castShadow = cast; q.receiveShadow = true; G.add(q); return q; };
@@ -88,16 +90,18 @@ export class Stage {
       const g = this.ground = new THREE.Group(), R = []; this.s.add(g); for (let i = -100; i <= 100; i += 5) R.push(i, GROUND, -100, i, GROUND, 100, -100, GROUND, i, 100, GROUND, i);
       lines(g, R, 0x1B1C1D, .07); flat(g, 240, 240, new THREE.ShadowMaterial({ opacity: .2, color: 0x000000 }), 0, GROUND + .002, 0).receiveShadow = true;
     }
-    this.ground.position.y = Y - GROUND; this.axleAt = {}; this.lamp = {}; this.cg = null;
+    this.ground.position.y = Y - GROUND; this.axleAt = {}; this.lamp = {}; this.cg = null; this.cab = [];
     // deck with a mark on every metre
     const tc = document.createElement('canvas'); tc.width = 2048; tc.height = 370; const q = tc.getContext('2d'); q.fillStyle = '#B4B6B5'; q.fillRect(0, 0, 2048, 370); q.fillStyle = '#8E9190'; for (let m = 1; m < L; m++) q.fillRect(m / L * 2048 - 1, 0, 2, 370);
     const tt = new THREE.CanvasTexture(tc); tt.colorSpace = THREE.SRGBColorSpace; tt.anisotropy = 8; flat(G, L, W, std(0xffffff, { map: tt }), L / 2, -.002, 0).receiveShadow = true;
-    const g2 = v.gear, xk = kind === 'artic' ? v.kingpin_x_cm * K : 0, xb = kind === 'artic' ? v.rear_bogie_x_cm * K : 0, steel = std(0x6C7071), rail = std(0x3A3D3F), end = std(0xA7ABAB);
+    const g2 = own ? { front_axle_x_cm: van ? -156 : -70, rear_axle_x_cm: v.length_cm * (van ? .64 : .7) } : v.gear, xk = kind === 'artic' ? (own ? 1.6 : v.kingpin_x_cm * K) : 0, xb = kind === 'artic' ? (own ? L - 3.3 : v.rear_bogie_x_cm * K) : 0, frame = new THREE.Group(), into = (q) => { frame.add(q); return q; }, steel = std(0x6C7071), rail = std(0x3A3D3F), end = std(0xA7ABAB);
     box(0, L, -.14, -.012, -W / 2 - .03, W / 2 + .03, steel); 
     if (kind === 'artic') for (const z of [-.45, .45]) box(Math.min(.3, xk - .5), Math.max(L - .1, xb + 1.95), -.42, -.14, z - .06, z + .06, steel);
-    const e = .035, w = .028; for (const z of [-W / 2 - e, W / 2 + e]) { box(-w, L + w, H, H + w * 1.4, z - w / 2, z + w / 2, rail, false); for (const x of [-w, L]) box(x, x + w, -.02, H, z - w / 2, z + w / 2, rail, false); } box(L, L + w, H, H + w * 1.4, -W / 2 - e, W / 2 + e, rail, false);
-    const cage = [], n = Math.max(2, Math.round(L / 1.7)); for (let i = 1; i < n; i++) { const x = L * i / n; for (const z of [-W / 2 - e, W / 2 + e]) cage.push(x, 0, z, x, H, z); cage.push(x, H + .02, -W / 2 - e, x, H + .02, W / 2 + e); } lines(G, cage, 0x3A3D3F, .22);
-    box(-.07, -.015, -.02, H + .04, -W / 2 - .04, W / 2 + .04, end);
+    const e = .035, w = .028; for (const z of [-W / 2 - e, W / 2 + e]) { into(box(-w, L + w, H, H + w * 1.4, z - w / 2, z + w / 2, rail, false)); for (const x of [-w, L]) into(box(x, x + w, -.02, H, z - w / 2, z + w / 2, rail, false)); } into(box(L, L + w, H, H + w * 1.4, -W / 2 - e, W / 2 + e, rail, false));
+    const cage = [], n = Math.max(2, Math.round(L / 1.7)); for (let i = 1; i < n; i++) { const x = L * i / n; for (const z of [-W / 2 - e, W / 2 + e]) cage.push(x, 0, z, x, H, z); cage.push(x, H + .02, -W / 2 - e, x, H + .02, W / 2 + e); } lines(frame, cage, 0x3A3D3F, .22);
+    into(box(-.07, -.015, -.02, H + .04, -W / 2 - .04, W / 2 + .04, end)); G.add(frame); this.frame = frame;
+    const low = this.low = new THREE.Group(); for (const z of [-W / 2 - e, W / 2 + e]) low.add(box(-w, L + w, -.02, .4, z - w / 2, z + w / 2, end)); low.add(box(-.07, -.015, -.02, .4, -W / 2 - .04, W / 2 + .04, end)); G.add(low); low.visible = false; // open bed: low boards instead of the cage
+    const roof = this.roof = box(-.05, L + .03, H + .01, H + .05, -W / 2 - .05, W / 2 + .05, std(0xC9CCCB, { transparent: true, opacity: .55, depthWrite: false }), false); roof.visible = false;
     this.anchor = { front: new THREE.Vector3(0, H + .1, -W / 2), rear: new THREE.Vector3(L, H + .1, -W / 2) };
     if (kind === 'unknown') { // no wheels, no cab, no scale: only where the cargo's weight acts, as a line on the ground
       box(.02, L - .02, Y, -.14, -W / 2 + .06, W / 2 - .06, std(0x8B8F8F)); const m = this.cg = new THREE.Group(), ink = new THREE.MeshBasicMaterial({ color: 0x1B1C1D }); G.add(m);
@@ -105,22 +109,22 @@ export class Stage {
       this.bounds = new THREE.Box3(new THREE.Vector3(-.1, Y, -W / 2 - .5), new THREE.Vector3(L + .1, H + .1, W / 2 + .5)); this.rigBox = this.bounds.clone(); this.light(); return;
     }
     // axles; each group stands on its own weigh plate, lit with the state of that scale
-    const rigid = kind === 'rigid2', xt = xk - .1, xs = rigid ? g2.front_axle_x_cm * K : xt - 3.7, xr = rigid ? g2.rear_axle_x_cm * K : 0, R = van ? .35 : light ? .42 : .5, tyre = std(0x2B2D2E), hub = std(0xB9BBBA);
+    const rigid = kind === 'rigid2', xt = xk - .1, xs = rigid ? g2.front_axle_x_cm * K : xt - 3.7, xr = rigid ? g2.rear_axle_x_cm * K : 0, R = van ? .35 : light || floor < 100 ? .42 : .5, tyre = std(0x2B2D2E), hub = std(0xB9BBBA);
     const cyl = (r, h) => new THREE.CylinderGeometry(r, r, h, 40).rotateX(Math.PI / 2), track = W / 2 - (van ? -.05 : .14), wide = van ? .22 : .32, tg = cyl(R, wide), hg = cyl(R * .54, wide + .015), ng = cyl(R * .2, wide + .04);
     const wheel = (x) => { for (const z of [-track, track]) for (const [ge, m] of [[tg, tyre], [hg, hub], [ng, steel]]) { const o = new THREE.Mesh(ge, m); o.position.set(x, Y + R + .03, z); o.castShadow = ge === tg; G.add(o); } };
     for (const [id, xs_] of rigid ? [['front', [xs]], ['rear', [xr]]] : [['front', [xs]], ['drive', [xt]], ['bogie', [xb - 1.31, xb, xb + 1.31]]]) {
-      xs_.forEach(wheel); const a = xs_[0] - R - .12, b = xs_.at(-1) + R + .12, m = this.lamp[id] = new THREE.MeshBasicMaterial({ color: STATUS.ok }); box(a, b, Y, Y + .03, -W / 2 - .28, W / 2 + .28, std(0xC4C6C5), false);
+      xs_.forEach(wheel); if (own) continue; const a = xs_[0] - R - .12, b = xs_.at(-1) + R + .12, m = this.lamp[id] = new THREE.MeshBasicMaterial({ color: STATUS.ok }); box(a, b, Y, Y + .03, -W / 2 - .28, W / 2 + .28, std(0xC4C6C5), false);
       for (const z of [-W / 2 - .28, W / 2 + .28]) box(a, b, Y + .004, Y + .04, z - .035, z + .035, m, false); for (const x of [a, b]) box(x - .035, x + .035, Y + .004, Y + .04, -W / 2 - .3, W / 2 + .3, m, false);
       this.axleAt[id] = [a, b].map((x) => new THREE.Vector3(x, Y, W / 2 + .3));
     }
     const paint = std(0xA7ABAB, { roughness: .8 }), dark = std(0x3A3D3F), glass = std(0x45494B, { roughness: .35 }), W2 = W / 2;
-    const plate = (pts, depth, m, z, side) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); s.closePath(); const q = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }), m); q.position.set(xs, Y, side > 0 ? z : z - depth); q.castShadow = depth > .1; G.add(q); return q; };
+    const rigTop = (x, top) => this.cab.push({ x: x / K, top: top / K }), plate = (pts, depth, m, z, side) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); s.closePath(); const q = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }), m); q.position.set(xs, Y, side > 0 ? z : z - depth); q.castShadow = depth > .1; G.add(q); return q; };
     const arch = (x, r, f, z) => { const o = new THREE.Mesh(new THREE.CircleGeometry(r, 40, 0, Math.PI), dark); o.position.set(x, Y + R, f + z * .004); if (z < 0) o.rotation.y = Math.PI; G.add(o); };
     if (van) this.van(-xs, { W2: W2 + .12, plate, arch, paint, dark, glass, box, xs, xr, L, H, Y });
     else {
       const nose = rigid ? (light ? -1.2 : -1.38) : -1.025, back = rigid ? .5 : 1.125, top = light ? 2.75 : 3.375, k = nose + 1.025; // cab, measured from the steer axle
-      box(xs - .6, rigid ? L - .1 : xt + .7, Y + .5, Y + (light ? .7 : .78), -.42, .42, steel); const cab = new THREE.Mesh(new THREE.RoundedBoxGeometry(back - nose, top - .625, W - .02, 6, .18), paint); cab.position.set(xs + (nose + back) / 2, Y + (top + .625) / 2, 0); cab.castShadow = true; G.add(cab);
-      if (!rigid) plate([[-.55, 3.36], [1.1, 3.36], [1.1, 4.02], [.75, 4.0]], W - .3, paint, -W2 + .15, 1); // roof deflector
+      box(xs - .6, rigid ? L - .1 : xt + .7, Y + .5, Y + (light ? .7 : .78), -.42, .42, steel); const cab = new THREE.Mesh(new THREE.RoundedBoxGeometry(back - nose, top - .625, W - .02, 6, .18), paint); cab.position.set(xs + (nose + back) / 2, Y + (top + .625) / 2, 0); cab.castShadow = true; G.add(cab); rigTop(xs + nose, top);
+      if (!rigid && H - Y > 3.6) { plate([[-.55, 3.36], [1.1, 3.36], [1.1, 3.9], [.75, 3.88]], W - .3, paint, -W2 + .15, 1); rigTop(xs + .75, 3.9); } // roof deflector
       if (rigid) for (const z of [-1, 1]) box(xs + R + .45, xr - R - .25, Y + .45, Y + .85, z * (W2 - .22) - .16, z * (W2 - .22) + .16, dark); else box(xs + 1.15, xt + .55, Y + .55, Y + 1.0, -W2 + .1, W2 - .1, dark); // tank and side guards
       box(xs + nose - .035, xs + nose + .045, Y + .72, Y + 1.55, -W2 + .25, W2 - .25, dark, false); box(xs + nose - .075, xs + (rigid ? nose + .5 : .1), Y + .5 - (light ? .08 : 0), Y + .72, -W2 + .02, W2 - .02, dark);
       for (const z of [-1, 1]) {
@@ -133,6 +137,7 @@ export class Stage {
       this.bounds = new THREE.Box3(new THREE.Vector3(xs + nose - .075, Y, -W2 - .3), new THREE.Vector3(Math.max(L, rigid ? 0 : xb + 1.95) + .05, H + .1, W2 + .3));
     }
     this.rigBox = this.bounds.clone(); this.light();
+    if (own) { const m = this.cg = new THREE.Group(), ink = new THREE.MeshBasicMaterial({ color: 0x1B1C1D }), bar = new THREE.Mesh(new THREE.BoxGeometry(.03, .012, W + 1.1), ink); bar.position.y = Y + .01; m.add(bar); m.visible = false; G.add(m); } // where the cargo's weight acts, as a line on the road
   }
   /** Nose of a long, high-roof panel van; the load space behind it stays open like every other. */
   van(d, { W2, plate, arch, paint, dark, glass, box, xs, xr, L, H, Y }) {
@@ -148,6 +153,15 @@ export class Stage {
   }
   /** Where the cargo's weight acts, cm from the front wall. Only drawn when there are no axles to show instead. */
   gravity(x) { if (!this.cg) return; this.cg.visible = x !== null; if (x === null) return; this.cg.position.x = x * K; this.axleAt.cg = [x * K - .3, x * K + .3].map((q) => new THREE.Vector3(q, this.bounds.min.y, this.v.width_cm / 2 * K + .5)); this.ask(); }
+  /** The truck as it stands on the road: a closed roof or an open bed, cargo above it, and its overall height as a dimension line beside the cab. null clears it. */
+  road(o) {
+    this.drop(this.extra); this.extra = this.mark = null; if (this.frame) { this.frame.visible = !(o && o.open); this.low.visible = !!(o && o.open); this.roof.visible = !!(o && !o.open); } if (!o) { this.ask(); return; }
+    const L = this.v.length_cm * K, W = this.v.width_cm * K, Y = this.ground.position.y + GROUND, top = Y + o.top * K, x = this.rigBox.min.x - .9, z = W / 2, e = this.extra = new THREE.Group(), ink = new THREE.MeshBasicMaterial({ color: 0x1B1C1D });
+    const bar = (x0, x1, y0, y1) => { const q = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, .03), ink); q.position.set((x0 + x1) / 2, (y0 + y1) / 2, z); e.add(q); }; bar(x - .015, x + .015, Y, top); bar(x - .22, x + .22, Y, Y + .03); bar(x - .22, x + .22, top - .03, top);
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute([x, top, z, L, top, z], 3)); e.add(new THREE.Line(b, new THREE.LineBasicMaterial({ color: 0x1B1C1D, transparent: true, opacity: .45 })));
+    if (o.over) { const q = new THREE.Mesh(new THREE.BoxGeometry(L * .4, o.over * K, W * .72), new THREE.MeshStandardMaterial({ color: 0x7D8284, roughness: .95, metalness: 0, envMapIntensity: .6 })); q.position.set(L * .55, (o.base + o.over / 2) * K, 0); q.castShadow = true; e.add(q); }
+    this.s.add(e); this.mark = new THREE.Vector3(x, top, z); this.ask();
+  }
   light() { // the shadow camera covers whatever is parked
     const B = this.bounds, c = B.getCenter(new THREE.Vector3()), r = B.getSize(new THREE.Vector3()).length() * .56, k = this.key; k.position.set(c.x + r * .25, r * 1.5, c.z + r * .55); k.target.position.set(c.x, 0, c.z);
     Object.assign(k.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: .5, far: r * 4 }); k.shadow.camera.updateProjectionMatrix();
@@ -189,8 +203,8 @@ export class Stage {
   }
   project(v) { const q = v.clone().project(this.cam); return q.z > 1 ? null : [(q.x + 1) / 2 * this.host.clientWidth, (1 - q.y) / 2 * this.host.clientHeight]; }
   look(name, now, ms = 520) { // fit the whole rig for a named view, then centre it
-    this.view = name; this.manual = false; const B = this.bounds.clone(); if (!this.multi && (name === 'rear' || name === 'top')) B.min.x = -.2;
-    const tall = this.tall, dir = new THREE.Vector3(...{ iso: this.multi ? (tall ? [.9, 1.1, 1] : [.36, .95, 1]) : tall ? [1.25, .80, 1] : [.72, .46, 1], top: [0, 1, .0001], side: [0, .07, 1], rear: [1, .14, .0001] }[name]).normalize(), h = B.getCenter(new THREE.Vector3()), k = this.cam.clone(), P = [];
+    this.view = name; this.manual = false; const B = this.bounds.clone(); if (!this.multi && (name === 'rear' || name === 'top')) B.min.x = -.2; if (name === 'road' && this.mark) { B.max.y = Math.max(B.max.y, this.mark.y); B.min.x = Math.min(B.min.x, this.mark.x - .3); }
+    const tall = this.tall, dir = new THREE.Vector3(...{ iso: this.multi ? (tall ? [.9, 1.1, 1] : [.36, .95, 1]) : tall ? [1.25, .80, 1] : [.72, .46, 1], top: [0, 1, .0001], side: [0, .07, 1], road: tall ? [-1.1, .42, 1] : [-.62, .26, 1], rear: [1, .14, .0001] }[name]).normalize(), h = B.getCenter(new THREE.Vector3()), k = this.cam.clone(), P = [];
     for (const a of [B.min.x, B.max.x]) for (const b of [B.min.y, B.max.y]) for (const c of [B.min.z, B.max.z]) P.push(new THREE.Vector3(a, b, c));
     const fit = (m) => { k.position.copy(h).addScaledVector(dir, m); k.lookAt(h); k.updateMatrixWorld(); let a = 9, b = -9, c = 9, d = -9; for (const v of P) { const q = v.clone().project(k); if (q.z > 1) return null; a = Math.min(a, q.x); b = Math.max(b, q.x); c = Math.min(c, q.y); d = Math.max(d, q.y); } return [a, b, c, d]; };
     const [top, foot, left = 0, right = 0] = this.insets?.() || [0, 0], H = this.host.clientHeight || 1, wide = this.host.clientWidth || 1, widest = 1.9 * (1 - (left + right) / wide), across = (left - right) / wide, tallest = Math.min(this.multi ? 1.6 : 1.5, 2 - 2 * (top + foot) / H), mid = (foot - top) / H; // stay clear of the text above and the readings below

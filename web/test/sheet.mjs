@@ -12,7 +12,7 @@ const { manifest, names } = presets().find((p) => p.id === (process.argv[3] || '
 const { plan } = await solveLocal(manifest);
 for (const lang of ['en', 'tr']) {
   setLang(lang);
-  const html = buildSheet({ manifest, plan, score: evaluate(manifest, plan), analysis: analyse(manifest, plan), nameOf: (s) => names[s][lang] });
+  const html = buildSheet({ manifest, plan, score: evaluate(manifest, plan), analysis: analyse(manifest, plan), nameOf: (s) => names[s][lang], places: { 1: 'İstanbul', 2: 'Bursa' }, floor: 122 });
   if (/undefined|NaN/.test(html)) throw new Error(`${lang}: unresolved value in the sheet`);
   writeFileSync(join(process.argv[2], `sheet_${lang}.html`), html);
 }

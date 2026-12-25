@@ -5,7 +5,7 @@ import { LIMITS, MAX_ROWS, inRange } from './rows.js';
 
 const MAX_TEXT = 400000, clip = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
 /** Compact form, also used for the copy kept in this browser. */
-export const pack = ({ title, rows, vehicle, own }) => ({ v: 1, t: title || '', c: vehicle === 'own' ? [own.l, own.w, own.h, own.kg] : vehicle,
+export const pack = ({ title, rows, vehicle, own, places }) => ({ v: 1, ...(places && Object.values(places).some(Boolean) ? { p: places } : {}), t: title || '', c: vehicle === 'own' ? [own.l, own.w, own.h, own.kg] : vehicle,
   r: rows.map((r) => [r.name || '', r.qty, r.l, r.w, r.h, r.kg, r.stop, (r.turn ? 0 : 1) + (r.fragile ? 2 : 0), r.top === 'self' ? -1 : r.top, r.group || 0, r.sku || 0]) });
 export function unpack(o) {
   if (!o || o.v !== 1 || !Array.isArray(o.r) || !o.r.length || o.r.length > MAX_ROWS) return null;
@@ -17,7 +17,8 @@ export function unpack(o) {
     if (!inRange('stop', stop) || !(top === -1 || (typeof top === 'number' && top >= 0 && top <= LIMITS.top[1]))) return null;
     if (sku) r.sku = clip(sku, 40); rows.push(r);
   }
-  return { title: clip(o.t, 80), rows, vehicle, own };
+  const places = {}; if (o.p && typeof o.p === 'object') for (const [k, x] of Object.entries(o.p).slice(0, 99)) if (inRange('stop', Number(k)) && typeof x === 'string' && x.trim()) places[Number(k)] = clip(x, 40); // names of the stops
+  return { title: clip(o.t, 80), rows, vehicle, own, ...(Object.keys(places).length ? { places } : {}) };
 }
 
 const pipe = async (bytes, stream, cap = Infinity) => { const out = []; let n = 0; for await (const c of read(new Blob([bytes]).stream().pipeThrough(stream))) { n += c.length; if (n > cap) throw new Error('too long'); out.push(c); } const r = new Uint8Array(n); let at = 0; for (const c of out) { r.set(c, at); at += c.length; } return r; };
